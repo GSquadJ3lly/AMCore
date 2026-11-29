@@ -4,6 +4,8 @@ Version 0.1.0 ist ein lokaler Simulationsarbeitsplatz. Für Live-Anlagen, Fernst
 
 Die Vertrauensgrenze ist das lokale Windows-Konto. Der Dateizugriff des Kontos umfasst Datenbank, WAL und Betriebsprotokolle. Der Benutzername im Journal identifiziert die lokale Sitzung. Eine Person mit Schreibzugriff auf die Datenbank kann Datensätze ändern. Das transaktionale Journal dient der Nachvollziehbarkeit innerhalb der Anwendung. Für einen Mehrbenutzerbetrieb fehlen serverseitige Rechteprüfung und unabhängig gesicherte Auditnachweise.
 
+Der Updateclient lädt ausschließlich per HTTPS von github.com und githubusercontent.com und akzeptiert nur Release-Dateien des fest eingebauten Repositorys. Weiterleitungen werden einzeln geprüft. Die Integrität wird über die Datei SHA256SUMS desselben Releases geprüft. Das schützt vor beschädigten Downloads, nicht vor einem kompromittierten Repository oder Release-Konto. Installer und EXE sind unsigniert, eine Signaturprüfung vor dem Start fehlt. Ein Update beendet die Anwendung und sollte nicht bei offenen Alarmen ausgelöst werden.
+
 Meldungen über Schwachstellen zunächst privat an die Repository-Verantwortlichen richten. Zum Nachstellen synthetische Daten und Datenbankkopien verwenden. Schlüssel, Kundeninformationen und private Lagepläne nicht in Commits, öffentliche Tickets, Logs oder Testartefakte aufnehmen. Zum Sichern einer laufenden SQLite-Datenbank ist eine konsistente Online-Sicherung erforderlich. Kopieren nur der Hauptdatei kann WAL-Daten auslassen.
 
 ## Prüfauftrag vor Feldeinsatz in Deutschland / EU

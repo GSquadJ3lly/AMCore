@@ -7,10 +7,11 @@ public partial class MainWindow : Window
 {
     private const string StructureFilter = "AMCore-Strukturdatei (*.json)|*.json";
 
-    public MainWindow(StationViewModel model)
+    public MainWindow(StationViewModel model, UpdateViewModel update)
     {
         InitializeComponent();
         DataContext = model;
+        UpdatePanel.DataContext = update;
     }
 
     private StationViewModel Model => (StationViewModel)DataContext;

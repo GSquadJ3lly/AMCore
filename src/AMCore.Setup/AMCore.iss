@@ -20,6 +20,8 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\AMCore.Desktop.exe
 DisableProgramGroupPage=yes
+CloseApplications=yes
+RestartApplications=no
 [Languages]
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 [Files]
@@ -28,3 +30,9 @@ Source: "..\..\artifacts\win-x64\AMCore.Desktop.exe"; DestDir: "{app}"; Flags: i
 Name: "{group}\AMCore Leitstelle"; Filename: "{app}\AMCore.Desktop.exe"
 [Run]
 Filename: "{app}\AMCore.Desktop.exe"; Description: "AMCore starten"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\AMCore.Desktop.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
+[Code]
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:Relaunch|0}') = '1';
+end;

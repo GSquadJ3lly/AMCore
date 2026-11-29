@@ -9,6 +9,6 @@
 | 5 · Kommunikation | lokaler Simulator | Adaptervertrag für Empfang, Bestätigung, Wiederholung und Verlustdiagnose gegen Simulator testen |
 | 6 · Administration | offen | Rollenprüfung in jedem privilegierten Anwendungsfall, konsistente Sicherung und Restore-Probe |
 | 7 · Robustheit | Transaktions-, Konflikt- und Paralleltests vorhanden | Prozessabbruch unter Last, voller Datenträger, Wiederanlauf, definierte Last- und Latenzgrenzen |
-| 8 · Auslieferung | Windows- und Tag-Pipeline implementiert | Native Installations-/Upgradeprüfung, signierte Binärdateien und freigegebene Betriebsdokumentation |
+| 8 · Auslieferung | Windows- und Tag-Pipeline sowie Updateclient (ungeprüft) implementiert | Native Installations-/Upgradeprüfung inklusive In-App-Update von einem echten Release, signierte Binärdateien und freigegebene Betriebsdokumentation |
 
 Als nächster fachlicher Abschnitt folgt das Verschieben und Archivieren von Objekten mit Erhalt der Historie, danach die Bereichszuordnung. Ein Journal für Strukturänderungen benötigt eine versionierte Migration, weil `Journal.AlarmId` bisher Pflicht ist. Referenzmaterial ist für unabhängige Arbeit am Kern keine Voraussetzung.

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using AMCore.Application;
 using AMCore.Infrastructure;
@@ -24,7 +25,9 @@ public partial class App : System.Windows.Application
                 rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14).CreateLogger();
             services = new ServiceCollection().AddSingleton(TimeProvider.System)
                 .AddSingleton<IStation>(sp => new SqliteStation(Path.Combine(folder, "station.db"), sp.GetRequiredService<TimeProvider>()))
-                .AddSingleton<PanelSimulator>().AddSingleton<StationViewModel>().AddSingleton<MainWindow>().BuildServiceProvider();
+                .AddSingleton<PanelSimulator>().AddSingleton<StationViewModel>()
+                .AddSingleton(new UpdateViewModel(new UpdateService(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) },
+                    UpdateService.DefaultFeed, UpdateService.DefaultRepository), Path.Combine(folder, "updates"))).AddSingleton<MainWindow>().BuildServiceProvider();
             await Task.Run(services.GetRequiredService<IStation>().Initialize);
             var model = services.GetRequiredService<StationViewModel>();
             await model.LoadAsync();
