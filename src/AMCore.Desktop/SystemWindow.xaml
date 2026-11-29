@@ -1,0 +1,16 @@
+<Window x:Class="AMCore.Desktop.SystemWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="AMCore · Systemeinstellungen" SizeToContent="Height" Width="520" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="#18232C" Foreground="#F2F6F8">
+ <StackPanel Margin="26">
+  <TextBlock Text="Systemeinstellungen" Style="{StaticResource Heading}"/>
+  <Border Background="#101A22" Padding="14" BorderBrush="#344853" BorderThickness="1">
+   <StackPanel><TextBlock Text="Installierte Version" Foreground="#A8BBC4"/><TextBlock x:Name="VersionText" FontSize="19" Margin="0,4,0,10"/>
+    <TextBlock Text="Updatequelle" Foreground="#A8BBC4"/><TextBlock Text="GitHub   /   GSquadJ3lly/AMCore   /   main" Margin="0,4,0,0"/></StackPanel>
+  </Border>
+  <TextBlock Text="GitHub-Zugriffstoken" Style="{StaticResource Caption}"/>
+  <PasswordBox x:Name="Token" AutomationProperties.Name="GitHub-Zugriffstoken"/>
+  <TextBlock Text="Token mit Leserechten für Contents und Actions. Der Download von Actions-Artefakten benötigt immer ein Token. Es gilt nur für dieses Fenster." TextWrapping="Wrap" Foreground="#ADBDC5" Margin="0,6,0,16"/>
+  <TextBlock x:Name="Message" Text="Bereit zur Updateprüfung." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+  <ProgressBar x:Name="Progress" Height="3" Margin="0,8,0,0" Visibility="Hidden" IsIndeterminate="True"/>
+  <WrapPanel Margin="0,10,0,0"><Button x:Name="CheckButton" Content="Update prüfen" Click="CheckUpdate"/><Button x:Name="InstallButton" Content="Update installieren" Click="InstallUpdate" IsEnabled="False"/></WrapPanel>
+ </StackPanel>
+</Window>

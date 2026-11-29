@@ -16,6 +16,12 @@ Export und Import der Objekthierarchie als versioniertes JSON (`amcore-structure
 
 **Testnachweis:** `tests/AMCore.Tests/StructureTests.cs` enthält fünf Testmethoden mit 14 Fällen: Roundtrip, Wiederholung, Erhalt von Identität und Historie, neun Ablehnungsfälle, zu tiefe Ebene, Rollback bei injiziertem Schreibfehler. Die Tests wurden in der Erstellungssitzung weder kompiliert noch ausgeführt, weil dort kein Build-Zugriff bestand. Der Nachweis steht bis zum CI-Lauf oder einem lokalen Lauf der README-Prüfkommandos aus. Das neue Register **Struktur-Austausch** und die Dateidialoge sind nicht auf Windows geprüft.
 
+## Updatekanal (Update-Knopf)
+
+Das Fenster **System** prüft den GitHub-Zweig `main` und installiert den geprüften Stand per Knopf (Details in ARCHITECTURE.md und README.md). Keine Schemaänderung und keine neue Migration.
+
+**Testnachweis:** `tests/AMCore.Tests/MainBranchUpdateTests.cs` enthält zwei Testmethoden mit sechs Fällen (Auflösung nur für erfolgreichen `main`-Push, Prüfsumme, Dateiname, Pfadtrick, ältere Version). Der Code wurde in der Erstellungssitzung weder kompiliert noch ausgeführt. Der Nachweis steht bis zum CI-Lauf oder einem lokalen Lauf der README-Prüfkommandos aus. Das Systemfenster und der Setup-Wechsel sind nicht auf Windows geprüft. Der Windows-Smoke-Test öffnet und schließt das Systemfenster, ist aber noch nicht gelaufen.
+
 ## Wiederaufnahme
 
 Vor der nächsten Datenmodelländerung die Prüfkommandos im README ausführen. Für die Windows-Abnahme Actions-Artefakt und Testergebnisse zum Commit prüfen. Zusätzlich Start auf einem frischen Benutzerkonto, Tastaturbedienung, Darstellungswechsel zwischen 100/150/200 Prozent DPI, mehrstufige Objektanlage, Umbenennung, Update über vorhandene Daten und Deinstallation mit Datenerhalt erproben. Ergebnisse und Plattformversion eintragen.

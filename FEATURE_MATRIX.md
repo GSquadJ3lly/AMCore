@@ -21,7 +21,7 @@ Quellenstand: Der Projektauftrag benennt DLS4000 als primäre und AM/Win als erg
 | Pufferung und Wiederholung | Nach Unterbrechung konsistent weiterarbeiten | Queue, Zustell-ID, Ack nach Commit | Kern prüft doppelte IDs; Transportqueue geplant | wiederholte Zustellung erzeugt keinen zweiten Alarm | Kern umgesetzt | Parallelzustellung und Fehler-Injektion |
 | Benutzer und Administration | Konten, Rollen und Betriebswartung | Autorisierung am Anwendungseinstieg | Windows-Benutzer als Bediener erfasst; Rollen geplant | privilegierte Vorgänge gezielt prüfen | teilweise | keine Rollenabnahme |
 | Audit, Backup und Wiederherstellung | Bearbeitung und Datenstand sichern | konsistenter Snapshot und Manipulationserkennung | transaktionales Journal, Backupverfahren geplant | Wiederherstellungsprobe je Schema | Journal umgesetzt; Sicherung offen | Rollback getestet; Restore offen |
-| Diagnose, Reporting, Update | Fehler untersuchen und Version ausliefern | Protokolle, Datenexport, Paketprüfung | Serilog-Dateien und versionierte Buildpipeline | getrennte Betriebslogs und Fachhistorie | teilweise; Fachberichte und Updateclient offen | Cross-Publish erfolgt |
+| Diagnose, Reporting, Update | Fehler untersuchen und Version ausliefern | Protokolle, Datenexport, Paketprüfung | Serilog-Dateien und versionierte Buildpipeline | getrennte Betriebslogs und Fachhistorie | teilweise; Updateclient für den GitHub-main-Kanal geschrieben, Fachberichte offen | Cross-Publish erfolgt; sechs Updatefälle geschrieben, CI-Lauf und Windows-Abnahme offen |
 
 ## Nachweisverfahren
 

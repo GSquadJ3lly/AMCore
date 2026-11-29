@@ -3,7 +3,7 @@
  <Window.InputBindings><KeyBinding Key="F5" Command="{Binding RefreshCommand}"/></Window.InputBindings>
  <DockPanel IsEnabled="{Binding Available}">
   <Border DockPanel.Dock="Top" Background="#192128" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,12">
-   <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Fill="{StaticResource Accent}" Width="8" Height="8" Margin="0,0,8,0"/><TextBlock Text="Lokaler Simulator"/></StackPanel>
+   <DockPanel><Button DockPanel.Dock="Right" Content="System" AutomationProperties.Name="Systemeinstellungen" Click="OpenSystem" Margin="16,0,0,0"/><StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Fill="{StaticResource Accent}" Width="8" Height="8" Margin="0,0,8,0"/><TextBlock Text="Lokaler Simulator"/></StackPanel>
    <StackPanel Orientation="Horizontal"><TextBlock Text="AMCore" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Accent}"/><Separator Margin="14,2"/><TextBlock Text="Leitstelle" FontSize="17" VerticalAlignment="Center"/></StackPanel></DockPanel>
   </Border>
   <Border DockPanel.Dock="Bottom" Padding="16,8" Background="#202C34">

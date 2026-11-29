@@ -55,6 +55,12 @@ $previousData = $env:AMCORE_DATA_DIR
 $env:AMCORE_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 try {
     Open-Station
+    Press 'Systemeinstellungen'
+    $systemWindow = Wait-For {
+        Find-Control ([Windows.Automation.AutomationElement]::RootElement) ('AMCore ' + [char]0xB7 + ' Systemeinstellungen') ([Windows.Automation.ControlType]::Window)
+    } 'Systemfenster'
+    $null = Wait-For { Find-Control $systemWindow 'GitHub-Zugriffstoken' ([Windows.Automation.ControlType]::Edit) } 'GitHub-Zugang'
+    $systemWindow.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
     Click-Tab 'Objektverwaltung'
     $edit = Wait-For { Find-Control $window 'Objektname' ([Windows.Automation.ControlType]::Edit) } 'Eingabefeld'
     $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Pruefwerk')

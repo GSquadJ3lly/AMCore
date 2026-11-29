@@ -15,6 +15,16 @@ public partial class MainWindow : Window
 
     private StationViewModel Model => (StationViewModel)DataContext;
 
+    private SystemWindow? settings;
+
+    private void OpenSystem(object sender, RoutedEventArgs e)
+    {
+        if (settings != null) { settings.Activate(); return; }
+        settings = new SystemWindow { Owner = this };
+        settings.Closed += (_, _) => settings = null;
+        settings.Show();
+    }
+
     private void SelectNode(object sender, RoutedPropertyChangedEventArgs<object> e) =>
         Model.SelectedNode = e.NewValue as TreeItem;
 

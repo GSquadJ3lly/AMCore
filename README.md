@@ -15,6 +15,14 @@ Die Windows-Pipeline stellt nach erfolgreich abgeschlossenem Bedienungstest das 
 
 Betriebsdaten liegen unter `%LOCALAPPDATA%\AMCore`, das Betriebsprotokoll unter `logs\`. Für einen isolierten Test kann `AMCORE_DATA_DIR` auf ein separates lokales Verzeichnis zeigen. Installations- und Datenverzeichnis sind voneinander getrennt.
 
+## Systemeinstellungen und Updates
+
+Der Knopf **System** oben rechts öffnet die Systemeinstellungen. **Update prüfen** vergleicht den installierten Commit mit dem GitHub-Zweig `main`. **Update installieren** lädt das Setup des erfolgreich gebauten `main`-Stands, prüft es und startet es nach einer Bestätigung. Dabei schließt sich die Leitstelle. Die Datenbank unter `%LOCALAPPDATA%\AMCore` bleibt unberührt.
+
+Für den Download von Actions-Artefakten verlangt GitHub immer ein Token, auch bei öffentlichen Repositories. Unter GitHub → Settings → Developer settings → Personal access tokens einen Fine-grained Token für **nur AMCore** mit **Contents: Read** und **Actions: Read** erstellen und im Passwortfeld eingeben. AMCore hält ihn nur im Arbeitsspeicher, solange das Fenster offen ist.
+
+Voraussetzungen: Der installierte Build stammt aus einem Push auf `main` (der Installer aus dem Artefakt **AMCore-Update-x64** oder aus einem Release) und `main` enthält einen neueren Commit mit grünem Windows-Lauf. Die Installation einer Version ohne diesen Knopf erfolgt einmalig manuell.
+
 ## Entwickeln und prüfen
 
 SDK-Version siehe `global.json`. Im Repository auf Windows:
