@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+TestResults/
+artifacts/
+*.db
+*.db-*
+*.log
+.env
+*.pfx
+*.key
+*_wpftmp.csproj
