@@ -1,5 +1,9 @@
 # Bekannte Grenzen
 
+## Updatekanal
+
+GitHub-Zugriff und gültiges, noch nicht abgelaufenes Actions-Artefakt sind für ein Update erforderlich. Die Setup-Datei ist weiterhin ohne Authenticode-Signatur. Nach dem Start kann die heruntergeladene Setup-Datei im benutzerspezifischen Temp-Ordner verbleiben. Die Installation von 0.1.0 auf 0.2.0 erfolgt einmal manuell.
+
 - Die Cloud läuft unter Linux. Nativer Fensterstart, UI Automation, Installer, DPI-Wechsel und Mehrmonitorverhalten benötigen Windows-Nachweise. Eine erzeugte PE-Datei belegt lediglich die Veröffentlichung für Windows.
 - Angelegte Objekte lassen sich umbenennen. Verschieben, Löschen und Import/Massenkonfiguration benötigen Regeln zum Erhalt der Historie. Großbestände im Baum und große geladene Journalansichten sind noch nicht vermessen.
 - SQLite NOCASE vergleicht ASCII ohne Beachtung der Großschreibung. Eine fachliche Namensnormalisierung für internationale Objektbestände ist offen.

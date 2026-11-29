@@ -1,5 +1,9 @@
 # Übergabe · 0.1.0
 
+## Stand 0.2.0
+
+Der Arbeitsplatz nutzt eine vertikale Bereichsnavigation. Systemupdates vergleichen Git-Commits und verwenden ein dediziertes Installer-Artefakt des erfolgreichen main-Builds. Release-Cross-Build ohne Warnungen, 17 erfolgreiche Tests (darunter sechs Updatefälle). Windows-CI prüft auch Öffnen und Schließen der Systemeinstellungen. Der erste vollständige Updatewechsel zwischen zwei veröffentlichten main-Builds ist separat abzunehmen.
+
 **Erreichter Entwicklungsmeilenstein:** Aus einem leeren Repository entstand ein durchgängiger lokaler Simulationsablauf. Eine Bedienperson legt eine Objektstruktur an, löst eine typisierte Meldung aus, sieht sie priorisiert im Eingang und quittiert sie. Die Datenbank erhält Meldung, Quellpfad bei Eingang, Bearbeiter und Journal bei einem erneuten Öffnen. Für Struktur und Simulationsbetrieb sind keine Geheimnisse und keine laufenden Dienste erforderlich.
 
 ## Prüfstand

@@ -1,6 +1,6 @@
 # AMCore Leitstelle
 
-Native Windows-Arbeitsstation für das Gefahrenmanagement. Version 0.1.0 bildet einen lokalen Simulationsarbeitsplatz ab. Objektstruktur, Meldungen und Quittierungen bleiben in SQLite erhalten.
+Native Windows-Arbeitsstation für das Gefahrenmanagement. Version 0.2.0 bildet einen lokalen Simulationsarbeitsplatz ab. Objektstruktur, Meldungen und Quittierungen bleiben in SQLite erhalten.
 
 ## Auf Windows starten
 
@@ -13,6 +13,12 @@ Die Windows-Pipeline stellt nach erfolgreich abgeschlossenem Bedienungstest das 
 5. Nach dem Schließen und erneuten Starten stehen dieselben Daten bereit. F5 lädt den aktuellen Meldungsbestand. **Weitere laden** liest die nächste Seite ein.
 
 Betriebsdaten liegen unter `%LOCALAPPDATA%\AMCore`, das Betriebsprotokoll unter `logs\`. Für einen isolierten Test kann `AMCORE_DATA_DIR` auf ein separates lokales Verzeichnis zeigen. Installations- und Datenverzeichnis sind voneinander getrennt.
+
+## Systemeinstellungen und Updates
+
+Version 0.1.0 benötigt einmalig den neuen Windows-Installer. Ab 0.2.0 öffnet **System** die Systemeinstellungen. **Update prüfen** vergleicht den installierten Commit mit `main`. Für das private Repository unter GitHub → Settings → Developer settings → Personal access tokens einen Fine-grained Token für **nur AMCore** mit **Contents: Read** und **Actions: Read** erstellen. Im Passwortfeld eingeben. AMCore speichert ihn nur während der geöffneten Einstellungen im Arbeitsspeicher.
+
+Für den aktuellen main-Commit muss der Windows-Push-Build erfolgreich abgeschlossen sein. **Update installieren** lädt das zugehörige Setup, prüft das Paket und fragt vor dem Schließen der Leitstelle nach. Das normale benutzerbezogene Setup übernimmt die Installation. Die bestehende Datenbank liegt separat. Auch ein neuerer Commit mit gleicher Produktversion ist aktualisierbar. Bei Nutzung einer portablen EXE startet das Update die Installation in das reguläre Programmverzeichnis. Danach über das Startmenü öffnen.
 
 ## Entwickeln und prüfen
 

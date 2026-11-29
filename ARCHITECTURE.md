@@ -1,5 +1,9 @@
 # Architekturentscheidungen · 0.1.0
 
+## Main-Updatekanal ab 0.2.0
+
+GitHub Actions veröffentlicht nach dem Windows-Bedientest bei Push auf main das ZIP-Artefakt AMCore-Update-x64. Die Desktop-App vertraut GitHub und den Schreibberechtigten des Repositorys. Der Updater verlangt einen Nachfolgecommit, den zugehörigen erfolgreichen Windows-Pushlauf im selben Repository, ein gültiges unexpired Artefakt und den SHA-256-Abgleich mit der GitHub-API. Das ZIP darf genau eine passend benannte Setup-Datei enthalten. Die bestehende Installation bleibt beim Abbruch eines Downloads nutzbar. Das OS startet das interaktive Setup nach Bestätigung.
+
 ## Lokaler Arbeitsplatz
 
 WPF auf .NET 10 verwendet das native Fluent-Dunkelthema. Ein MVVM-Arbeitsplatz bündelt Baum, Meldungseingang, Objektverwaltung, Simulator, Historie und Journal. Die Oberflächenbefehle laufen über CommunityToolkit.Mvvm. Die Datenspeicherung läuft auf Hintergrundthreads, während die Oberflächenbefehle serialisiert sind. Die Auswahl bleibt beim Navigieren zwischen den Registern erhalten. Statische Beschriftungen sind in einem austauschbaren ResourceDictionary gebündelt. Weitere Übersetzungsarbeit ist in KNOWN_ISSUES.md erfasst.
