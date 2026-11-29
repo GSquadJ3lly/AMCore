@@ -32,6 +32,13 @@ In der Linux-Cloud am selben Ort zuerst `bash scripts/install-sdk.sh` und `sourc
 dotnet publish src/AMCore.Desktop -c Release --no-restore -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o artifacts/win-x64
 ```
 
+## Branch-Modell
+
+- `main` enthält nur den stabilen, geprüften Stand. Änderungen kommen ausschließlich per Merge Request aus `develop`. Release-Tags `vMAJOR.MINOR.PATCH` werden nur auf `main` gesetzt.
+- `develop` ist der laufende Entwicklungsstand. Feature-Branches (`feature/...`) gehen per Merge Request nach `develop`.
+- Freigabe: Ist `develop` gebaut, getestet und unter Windows geprüft, folgt ein Merge Request `develop` nach `main`. Beide Branches bleiben dauerhaft bestehen und werden nicht nach dem Merge gelöscht.
+- Direkte Commits auf `main` und `develop` vermeiden. Beide Branches in GitLab als geschützt konfigurieren.
+
 ## Releases
 
 Die Version in `Directory.Build.props` nach Semantic Versioning pflegen und Änderungen im Changelog festhalten. Ein Tag der Form `vMAJOR.MINOR.PATCH` auf dem freigegebenen Commit stößt den Windows-Build an. Bei übereinstimmender Version und erfolgreichem Test erstellt die Pipeline ein GitHub Release mit Einzel-EXE, Inno-Setup-Installer und SHA-256-Prüfsummen. Ein normaler Feature-Build veröffentlicht ausschließlich Actions-Artefakte.
