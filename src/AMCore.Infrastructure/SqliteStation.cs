@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using AMCore.Application;
 using AMCore.Domain;
 using Microsoft.Data.Sqlite;
@@ -185,6 +187,250 @@ public sealed class SqliteStation : IStation
         return query.Take(Math.Clamp(count, 1, 500)).AsEnumerable().Select(x => new Alarm(x.Id, x.AssetId,
             x.SourcePath, x.Kind, x.Priority, DateTimeOffset.FromUnixTimeMilliseconds(x.Occurred),
             x.Acknowledged is long t ? DateTimeOffset.FromUnixTimeMilliseconds(t) : null, x.Operator)).ToList();
+    }
+
+    public Session SignIn(string account, string? password)
+    {
+        var name = Hierarchy.Name(account);
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        var user = db.Users.SingleOrDefault(x => x.Account == name);
+        if (user is null)
+        {
+            if (db.Users.Any()) throw new UnauthorizedAccessException("Unbekanntes Benutzerkonto.");
+            user = new UserRow { Account = name, Role = StationRole.Administrator, Created = clock.GetUtcNow().ToUnixTimeMilliseconds() };
+            db.Users.Add(user);
+            Record(db, null, $"Erster lokaler Administrator angelegt: {name}", name);
+            db.SaveChanges();
+        }
+        if (user.Password is not null && !Passwords.Verify(password ?? "", user.Password))
+            throw new UnauthorizedAccessException("Das Kennwort ist falsch.");
+        tx.Commit();
+        return new Session(user.Account, user.Role, Convert.ToHexString(RandomNumberGenerator.GetBytes(16)));
+    }
+
+    public bool HasUsers()
+    {
+        using var db = new StationDatabase(options);
+        return db.Users.Any();
+    }
+
+    public IReadOnlyList<Session> Users()
+    {
+        using var db = new StationDatabase(options);
+        return db.Users.OrderBy(x => x.Account).Select(x => new Session(x.Account, x.Role, "")).ToList();
+    }
+
+    public void CreateUser(Session admin, string account, StationRole role, string? password)
+    {
+        RequireAdmin(admin);
+        var name = Hierarchy.Name(account);
+        if (!Enum.IsDefined(role)) throw new ArgumentException("Unbekannte Rolle.");
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        if (db.Users.Any(x => x.Account == name)) throw new InvalidOperationException("Dieses Konto ist bereits vorhanden.");
+        db.Users.Add(new UserRow
+        {
+            Account = name, Role = role, Password = string.IsNullOrEmpty(password) ? null : Passwords.Hash(password),
+            Created = clock.GetUtcNow().ToUnixTimeMilliseconds()
+        });
+        Record(db, null, $"Benutzer {name} mit Rolle {role} angelegt", admin.Name);
+        db.SaveChanges();
+        tx.Commit();
+    }
+
+    public void SetRole(Session admin, string account, StationRole role)
+    {
+        RequireAdmin(admin);
+        if (!Enum.IsDefined(role)) throw new ArgumentException("Unbekannte Rolle.");
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        var user = db.Users.SingleOrDefault(x => x.Account == account) ?? throw new KeyNotFoundException("Konto nicht gefunden.");
+        if (user.Role == StationRole.Administrator && role != StationRole.Administrator &&
+            db.Users.Count(x => x.Role == StationRole.Administrator) <= 1)
+            throw new InvalidOperationException("Der letzte Administrator kann nicht herabgestuft werden.");
+        user.Role = role;
+        Record(db, null, $"Rolle von {account} auf {role} gesetzt", admin.Name);
+        db.SaveChanges();
+        tx.Commit();
+    }
+
+    private static void RequireAdmin(Session session)
+    {
+        if (!session.IsAdmin) throw new UnauthorizedAccessException("Diese Funktion erfordert die Rolle Administrator.");
+    }
+
+    private static void RequireOperator(Session session)
+    {
+        if (!session.CanOperate) throw new UnauthorizedAccessException("Diese Funktion erfordert die Rolle Operator oder Administrator.");
+    }
+
+    public AlarmDetail Detail(long alarmId)
+    {
+        using var db = new StationDatabase(options);
+        var row = db.Alarms.AsNoTracking().SingleOrDefault(x => x.Id == alarmId) ?? throw new KeyNotFoundException("Unbekannte Meldung.");
+        var alarm = new Alarm(row.Id, row.AssetId, row.SourcePath, row.Kind, row.Priority,
+            DateTimeOffset.FromUnixTimeMilliseconds(row.Occurred),
+            row.Acknowledged is long t ? DateTimeOffset.FromUnixTimeMilliseconds(t) : null, row.Operator);
+        var steps = db.WorkSteps.AsNoTracking().Where(x => x.AlarmId == alarmId).OrderBy(x => x.Position).AsEnumerable()
+            .Select(x => new WorkStep(x.Id, x.Position, x.Text, x.DueMinutes, x.State,
+                DateTimeOffset.FromUnixTimeMilliseconds(x.Due),
+                x.Done is long d ? DateTimeOffset.FromUnixTimeMilliseconds(d) : null, x.Actor)).ToList();
+        return new AlarmDetail(alarm, row.State, row.Notes, row.PlanVersion, steps);
+    }
+
+    public bool BeginWork(Session session, long alarmId)
+    {
+        RequireOperator(session);
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        var row = db.Alarms.Find(alarmId) ?? throw new KeyNotFoundException("Unbekannte Meldung.");
+        if (row.State == AlarmState.Erledigt) return false;
+        row.Acknowledged ??= clock.GetUtcNow().ToUnixTimeMilliseconds();
+        row.Operator ??= session.Name;
+        row.State = AlarmState.InBearbeitung;
+        if (!db.WorkSteps.Any(x => x.AlarmId == alarmId)) CreateSteps(db, row);
+        Record(db, alarmId, "Bearbeitung übernommen", session.Name);
+        db.SaveChanges();
+        tx.Commit();
+        return true;
+    }
+
+    public void AddNote(Session session, long alarmId, string note)
+    {
+        RequireOperator(session);
+        var text = TextRules.Free(note, 2000, required: true);
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        var row = db.Alarms.Find(alarmId) ?? throw new KeyNotFoundException("Unbekannte Meldung.");
+        row.Notes = row.Notes.Length == 0 ? $"{session.Name}: {text}" : row.Notes + Environment.NewLine + $"{session.Name}: {text}";
+        Record(db, alarmId, "Notiz: " + text, session.Name);
+        db.SaveChanges();
+        tx.Commit();
+    }
+
+    public void CompleteStep(Session session, long alarmId, long stepId)
+    {
+        RequireOperator(session);
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        var step = db.WorkSteps.SingleOrDefault(x => x.Id == stepId && x.AlarmId == alarmId)
+            ?? throw new KeyNotFoundException("Der Maßnahmenschritt wurde nicht gefunden.");
+        if (step.State == StepState.Erledigt) return;
+        step.State = StepState.Erledigt;
+        step.Done = clock.GetUtcNow().ToUnixTimeMilliseconds();
+        step.Actor = session.Name;
+        Record(db, alarmId, $"Maßnahme {step.Position} erledigt: {step.Text}", session.Name);
+        db.SaveChanges();
+        tx.Commit();
+    }
+
+    public void CompleteAlarm(Session session, long alarmId, string note)
+    {
+        RequireOperator(session);
+        var text = TextRules.Free(note, 2000, required: true);
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        var row = db.Alarms.Find(alarmId) ?? throw new KeyNotFoundException("Unbekannte Meldung.");
+        if (db.WorkSteps.Any(x => x.AlarmId == alarmId && x.State == StepState.Ausstehend))
+            throw new InvalidOperationException("Es gibt noch ausstehende Maßnahmen. Erst alle Schritte erledigen.");
+        row.State = AlarmState.Erledigt;
+        row.Acknowledged ??= clock.GetUtcNow().ToUnixTimeMilliseconds();
+        row.Operator ??= session.Name;
+        row.Notes = row.Notes.Length == 0 ? $"{session.Name}: {text}" : row.Notes + Environment.NewLine + $"{session.Name}: {text}";
+        Record(db, alarmId, "Bearbeitung abgeschlossen: " + text, session.Name);
+        db.SaveChanges();
+        tx.Commit();
+    }
+
+    public IReadOnlyList<PlanTemplate> Plans()
+    {
+        using var db = new StationDatabase(options);
+        return db.Plans.AsNoTracking().OrderByDescending(x => x.Version).ThenBy(x => x.Kind).AsEnumerable()
+            .Select(x => new PlanTemplate(x.Id, x.Kind, x.Version, PlanBody.Parse(x.Body), x.Updated)).ToList();
+    }
+
+    public void SavePlan(Session admin, SignalKind kind, IReadOnlyList<PlanStep> steps)
+    {
+        RequireAdmin(admin);
+        if (!Enum.IsDefined(kind)) throw new ArgumentException("Unbekannte Meldungsart.");
+        if (steps.Count is < 1 or > 30) throw new ArgumentException("Ein Maßnahmenplan braucht 1 bis 30 Schritte.");
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        var version = db.Plans.Where(x => x.Kind == kind).Select(x => (int?)x.Version).Max() ?? 0;
+        db.Plans.Add(new PlanRow
+        {
+            Kind = kind, Version = version + 1, Body = PlanBody.Write(steps), Updated = clock.GetUtcNow().ToUnixTimeMilliseconds()
+        });
+        Record(db, null, $"Maßnahmenplan {kind} Version {version + 1} gespeichert", admin.Name);
+        db.SaveChanges();
+        tx.Commit();
+    }
+
+    // Legt die Schritte der zum Eingang gültigen Planversion an. Ohne Plan bleibt die Bearbeitung ohne Schritte.
+    private void CreateSteps(StationDatabase db, AlarmRow alarm)
+    {
+        var plan = db.Plans.AsNoTracking().Where(x => x.Kind == alarm.Kind).OrderByDescending(x => x.Version).FirstOrDefault();
+        if (plan is null) return;
+        alarm.PlanVersion = plan.Version;
+        var now = clock.GetUtcNow();
+        foreach (var step in PlanBody.Parse(plan.Body))
+            db.WorkSteps.Add(new WorkStepRow
+            {
+                AlarmId = alarm.Id, Position = step.Position, Text = step.Text, DueMinutes = step.DueMinutes,
+                Due = now.AddMinutes(step.DueMinutes).ToUnixTimeMilliseconds()
+            });
+    }
+
+    public IReadOnlyList<SettingEntry> Settings()
+    {
+        using var db = new StationDatabase(options);
+        return db.Settings.AsNoTracking().OrderBy(x => x.Key).Select(x => new SettingEntry(x.Key, x.Value, x.Updated)).ToList();
+    }
+
+    public void SaveSetting(Session admin, string key, string value)
+    {
+        RequireAdmin(admin);
+        if (!StationSettings.Allowed.Contains(key)) throw new ArgumentException("Unbekannte Einstellung.");
+        var text = TextRules.Free(value, StationSettings.MaxLength(key), required: StationSettings.Required(key));
+        StationSettings.Validate(key, text);
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        var row = db.Settings.Find(key);
+        if (row is null) db.Settings.Add(new SettingRow { Key = key, Value = text, Updated = clock.GetUtcNow().ToUnixTimeMilliseconds() });
+        else { row.Value = text; row.Updated = clock.GetUtcNow().ToUnixTimeMilliseconds(); }
+        Record(db, null, $"Einstellung {key} gespeichert", admin.Name);
+        db.SaveChanges();
+        tx.Commit();
+    }
+
+    public IReadOnlyList<JournalEntry> Audit(long? beforeId = null, int count = 100)
+    {
+        using var db = new StationDatabase(options);
+        var query = db.Journal.AsNoTracking().Where(x => x.AlarmId == null);
+        if (beforeId is long cursor) query = query.Where(x => x.Id < cursor);
+        return query.OrderByDescending(x => x.Id).Take(Math.Clamp(count, 1, 500)).AsEnumerable()
+            .Select(x => new JournalEntry(x.Id, null, x.Action, x.Actor, DateTimeOffset.FromUnixTimeMilliseconds(x.Time))).ToList();
+    }
+
+    // SQLite-eigene Online-Sicherung über eine zweite Verbindung, damit WAL-Inhalte mitkommen.
+    public string Backup(Session admin, string folder)
+    {
+        RequireAdmin(admin);
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, $"AMCore-Sicherung-{clock.GetUtcNow():yyyyMMdd-HHmmss}.db");
+        using var source = new SqliteConnection(options.ConnectionString);
+        source.Open();
+        using var destination = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = target }.ToString());
+        destination.Open();
+        source.BackupDatabase(destination);
+        destination.Close();
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        Record(db, null, $"Datensicherung erstellt: {Path.GetFileName(target)}", admin.Name);
+        db.SaveChanges();
+        tx.Commit();
+        return target;
     }
 
     public IReadOnlyList<JournalEntry> Journal(long? beforeId = null, int count = 100)
