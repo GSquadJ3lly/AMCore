@@ -34,6 +34,7 @@ function Press([string]$Name) {
 }
 
 function Open-Station {
+    $script:logDir = Join-Path $env:AMCORE_DATA_DIR 'logs'
     $script:proc = Start-Process -FilePath $Executable -PassThru
     $script:window = Wait-For {
         $proc.Refresh()
@@ -82,5 +83,11 @@ try {
     Write-Output 'Windows-Smoke bestanden: Anmeldung, Objekt, Simulation, Wiederanlauf, Quittierung, Verwaltung.'
 } finally {
     if ($proc -and -not $proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
+    if (Test-Path $logDir) {
+        Get-ChildItem $logDir -Filter '*.log' | ForEach-Object {
+            Write-Output "--- Startprotokoll $($_.Name) ---"
+            Get-Content $_.FullName -Tail 60
+        }
+    }
     $env:AMCORE_DATA_DIR = $previousData
 }

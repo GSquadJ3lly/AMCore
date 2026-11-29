@@ -42,7 +42,7 @@
       </DockPanel>
      </Border>
      <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
-     <DockPanel Grid.Column="2" Style="{StaticResource Panel}">
+     <Border Grid.Column="2" Style="{StaticResource Panel}"><DockPanel>
       <TextBlock DockPanel.Dock="Top" Text="Alarmstapel" Style="{StaticResource Heading}"/>
       <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
        <TextBox Width="200" Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Alarmfilter" ToolTip="Objekt oder Meldungsart filtern"/>
@@ -61,7 +61,7 @@
         <DataGridTextColumn Header="Objekt" Binding="{Binding SourcePath}" Width="*"/>
        </DataGrid.Columns>
       </DataGrid>
-     </DockPanel>
+     </DockPanel></Border>
      <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
      <Border Grid.Column="4" Style="{StaticResource Panel}">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
