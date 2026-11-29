@@ -27,6 +27,8 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     [ObservableProperty] private SignalKind signalKind = SignalKind.Brand;
     [ObservableProperty] private int openCount;
     [ObservableProperty] private string status = "Bereit";
+    [ObservableProperty] private string importSummary = "Noch keine Strukturdatei geprüft.";
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ApplyImportCommand))] private IReadOnlyList<StructureNode>? pendingImport;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Available))] private bool busy;
     public bool Available => !Busy;
     public SignalKind[] Kinds { get; } = Enum.GetValues<SignalKind>();
@@ -139,6 +141,68 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
 
     [RelayCommand]
     private Task Refresh() => Execute(async () => { await ReadEvents(); Status = "Meldungen aktualisiert."; });
+
+    private bool HasPendingImport() => PendingImport is not null;
+
+    public Task ExportStructure(string path) => Execute(async () =>
+    {
+        var (json, count) = await Task.Run(() =>
+        {
+            var assets = station.Assets();
+            return (StructureFile.Serialize(assets), assets.Count);
+        });
+        var temp = path + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temp, json);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+        Status = $"{count} Objekte exportiert: {path}";
+    });
+
+    public Task PreviewStructure(string path) => Execute(async () =>
+    {
+        PendingImport = null;
+        try
+        {
+            if (new FileInfo(path).Length > StructureFile.MaxBytes)
+                throw new StructureFormatException([$"Die Datei überschreitet {StructureFile.MaxBytes / 1_000_000} MB."]);
+            var text = await File.ReadAllTextAsync(path);
+            var nodes = await Task.Run(() => StructureFile.Parse(text));
+            var plan = await Task.Run(() => station.PreviewStructure(nodes));
+            var lines = new List<string>
+            {
+                $"{plan.AdditionCount} neue Objekte, {plan.ExistingCount} bereits vorhanden (bleiben unverändert)."
+            };
+            lines.AddRange(plan.AddedPaths.Take(15).Select(x => "+ " + x));
+            if (plan.AdditionCount > 15) lines.Add($"… und {plan.AdditionCount - 15} weitere.");
+            ImportSummary = string.Join(Environment.NewLine, lines);
+            if (plan.AdditionCount > 0) PendingImport = nodes;
+            Status = plan.AdditionCount > 0
+                ? $"Prüfung erfolgreich: {plan.AdditionCount} neue Objekte bereit zur Übernahme."
+                : "Prüfung erfolgreich: Es gibt nichts zu übernehmen.";
+        }
+        catch (StructureFormatException e)
+        {
+            ImportSummary = "Die Datei wurde abgelehnt. Es wurde nichts verändert." + Environment.NewLine +
+                string.Join(Environment.NewLine, e.Problems.Select(x => "• " + x));
+            Status = $"Strukturdatei abgelehnt ({e.Problems.Count} Hinweise).";
+        }
+    });
+
+    [RelayCommand(CanExecute = nameof(HasPendingImport))]
+    private Task ApplyImport() => Execute(async () =>
+    {
+        var nodes = PendingImport!;
+        var plan = await Task.Run(() => station.ImportStructure(nodes));
+        var added = plan.AdditionCount;
+        PendingImport = null;
+        Log.Information("Struktur importiert: {Added} neue Objekte durch {Operator}", added, Environment.UserName);
+        ImportSummary = $"Übernommen: {added} neue Objekte angelegt. Vorhandene Objekte blieben unverändert.";
+        await LoadAsync();
+        Status = $"Strukturimport abgeschlossen: {added} neue Objekte.";
+    });
 
     [RelayCommand]
     private Task More(string view) => Execute(async () =>

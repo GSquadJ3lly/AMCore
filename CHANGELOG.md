@@ -1,5 +1,9 @@
 # Änderungen
 
+## Unveröffentlicht
+
+- Strukturaustausch: Export der Objekthierarchie als versioniertes JSON, geprüfte Vorschau und additive Übernahme in einer Transaktion (Register **Struktur-Austausch**).
+
 ## 0.1.0 · Entwicklungsstand
 
 - Erste native WPF-Arbeitsstation mit Anlagenbaum und fünf Bedienbereichen.

@@ -63,6 +63,40 @@ public sealed class SqliteStation : IStation
     private static AssetRow FindAsset(StationDatabase db, long id) =>
         db.Assets.Find(id) ?? throw new KeyNotFoundException("Das Objekt wurde nicht gefunden.");
 
+    public StructurePlan PreviewStructure(IReadOnlyList<StructureNode> nodes) =>
+        StructurePlanner.Plan(Assets(), nodes);
+
+    // Plant gegen den Bestand innerhalb der Schreibtransaktion. Jeder Fehler verwirft alle neuen Objekte.
+    public StructurePlan ImportStructure(IReadOnlyList<StructureNode> nodes)
+    {
+        using var db = new StationDatabase(options);
+        using var tx = db.Database.BeginTransaction();
+        var assets = db.Assets.AsNoTracking().OrderBy(x => x.Id)
+            .Select(x => new Asset(x.Id, x.ParentId, x.Kind, x.Name)).ToList();
+        var plan = StructurePlanner.Plan(assets, nodes);
+        ApplyPlan(db, null, plan.Roots);
+        tx.Commit();
+        return plan;
+    }
+
+    private static void ApplyPlan(StationDatabase db, long? parentId, IReadOnlyList<PlanEntry> entries)
+    {
+        var level = new List<(PlanEntry Entry, AssetRow? Row)>(entries.Count);
+        foreach (var entry in entries)
+        {
+            AssetRow? row = null;
+            if (entry.ExistingId is null)
+            {
+                row = new AssetRow { ParentId = parentId, Kind = entry.Node.Kind, Name = entry.Name };
+                db.Assets.Add(row);
+            }
+            level.Add((entry, row));
+        }
+        if (level.Any(x => x.Row is not null)) SaveAsset(db);
+        foreach (var (entry, row) in level)
+            ApplyPlan(db, row?.Id ?? entry.ExistingId, entry.Children);
+    }
+
     public long Receive(SimulatedSignal signal)
     {
         if (signal.DeliveryId == Guid.Empty || !Enum.IsDefined(signal.Kind))

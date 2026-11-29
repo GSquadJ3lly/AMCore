@@ -41,6 +41,7 @@
 <DataGridTextColumn Header="Meldung" Binding="{Binding AlarmId}" Width="80"/>
 <DataGridTextColumn Header="Aktion" Binding="{Binding Action}" Width="*"/>
 <DataGridTextColumn Header="Bearbeiter" Binding="{Binding Actor}" Width="145"/></DataGrid.Columns></DataGrid></DockPanel></TabItem>
+   <TabItem Header="{DynamicResource Structure}"><DockPanel Margin="18"><TextBlock DockPanel.Dock="Top" Text="{DynamicResource Structure}" Style="{StaticResource Heading}"/><TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="{DynamicResource StructureHint}" Margin="0,0,0,10"/><WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10"><Button Content="{DynamicResource ExportStructure}" Click="OnExportStructure"/><Button Content="{DynamicResource CheckFile}" Click="OnPreviewStructure"/><Button Content="{DynamicResource ApplyImport}" Command="{Binding ApplyImportCommand}"/></WrapPanel><TextBox Text="{Binding ImportSummary, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Prüfbericht Struktur" Padding="8"/></DockPanel></TabItem>
    </TabControl>
   </Grid>
  </DockPanel>
