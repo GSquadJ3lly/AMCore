@@ -35,7 +35,7 @@ public sealed record Alarm(long Id, long AssetId, string SourcePath, SignalKind 
     public string Status => Acknowledged.HasValue ? "Quittiert" : "Offen";
     public DateTime LocalTime => Occurred.LocalDateTime;
 }
-public sealed record JournalEntry(long Id, long AlarmId, string Action, string Actor, DateTimeOffset Time)
+public sealed record JournalEntry(long Id, long? AlarmId, string Action, string Actor, DateTimeOffset Time)
 {
     public DateTime LocalTime => Time.LocalDateTime;
 }

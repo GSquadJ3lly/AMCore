@@ -13,6 +13,44 @@ internal sealed class AssetRow
     public string Name { get; set; } = "";
 }
 
+internal sealed class UserRow
+{
+    public long Id { get; set; }
+    public string Account { get; set; } = "";
+    public StationRole Role { get; set; }
+    public string? Password { get; set; }
+    public long Created { get; set; }
+}
+
+internal sealed class PlanRow
+{
+    public long Id { get; set; }
+    public SignalKind Kind { get; set; }
+    public int Version { get; set; }
+    public string Body { get; set; } = "";
+    public long Updated { get; set; }
+}
+
+internal sealed class WorkStepRow
+{
+    public long Id { get; set; }
+    public long AlarmId { get; set; }
+    public int Position { get; set; }
+    public string Text { get; set; } = "";
+    public int DueMinutes { get; set; }
+    public StepState State { get; set; }
+    public long Due { get; set; }
+    public long? Done { get; set; }
+    public string? Actor { get; set; }
+}
+
+internal sealed class SettingRow
+{
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
+    public long Updated { get; set; }
+}
+
 internal sealed class AlarmRow
 {
     public long Id { get; set; }
@@ -22,6 +60,9 @@ internal sealed class AlarmRow
     public SignalKind Kind { get; set; }
     public Priority Priority { get; set; }
     public long Occurred { get; set; }
+    public AlarmState State { get; set; }
+    public string Notes { get; set; } = "";
+    public int PlanVersion { get; set; }
     public long? Acknowledged { get; set; }
     public string? Operator { get; set; }
 }
@@ -29,7 +70,7 @@ internal sealed class AlarmRow
 internal sealed class JournalRow
 {
     public long Id { get; set; }
-    public long AlarmId { get; set; }
+    public long? AlarmId { get; set; }
     public string Action { get; set; } = "";
     public string Actor { get; set; } = "";
     public long Time { get; set; }
@@ -40,6 +81,10 @@ internal sealed class StationDatabase(DbContextOptions<StationDatabase> options)
     public DbSet<AssetRow> Assets => Set<AssetRow>();
     public DbSet<AlarmRow> Alarms => Set<AlarmRow>();
     public DbSet<JournalRow> Journal => Set<JournalRow>();
+    public DbSet<UserRow> Users => Set<UserRow>();
+    public DbSet<PlanRow> Plans => Set<PlanRow>();
+    public DbSet<WorkStepRow> WorkSteps => Set<WorkStepRow>();
+    public DbSet<SettingRow> Settings => Set<SettingRow>();
 }
 
 [DbContext(typeof(StationDatabase))]

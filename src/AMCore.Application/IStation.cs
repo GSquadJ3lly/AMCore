@@ -15,4 +15,26 @@ public interface IStation
     IReadOnlyList<Alarm> Alarms(bool openOnly, long? beforeId = null, int count = 100);
     int OpenCount();
     IReadOnlyList<JournalEntry> Journal(long? beforeId = null, int count = 100);
+
+    // Sitzung und Rollen. Ohne Admin wird beim ersten Start ein lokaler Administrator für das Windows-Konto angelegt.
+    Session SignIn(string account, string? password);
+    bool HasUsers();
+    IReadOnlyList<Session> Users();
+    void CreateUser(Session admin, string account, StationRole role, string? password);
+    void SetRole(Session admin, string account, StationRole role);
+
+    // Operatormodul: Bearbeitung, Notiz und Maßnahmen.
+    AlarmDetail Detail(long alarmId);
+    bool BeginWork(Session session, long alarmId);
+    void AddNote(Session session, long alarmId, string note);
+    void CompleteStep(Session session, long alarmId, long stepId);
+    void CompleteAlarm(Session session, long alarmId, string note);
+    IReadOnlyList<PlanTemplate> Plans();
+    void SavePlan(Session admin, SignalKind kind, IReadOnlyList<PlanStep> steps);
+
+    // Administration: Einstellungen, Verlauf und Sicherung.
+    IReadOnlyList<SettingEntry> Settings();
+    void SaveSetting(Session admin, string key, string value);
+    IReadOnlyList<JournalEntry> Audit(long? beforeId = null, int count = 100);
+    string Backup(Session admin, string folder);
 }
