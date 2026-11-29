@@ -22,7 +22,6 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
 {
     private Session session = new("", StationRole.Betrachter, "");
     private readonly Dictionary<string, string> settings = new();
-{
     [ObservableProperty] private IReadOnlyList<TreeItem> roots = [];
     [ObservableProperty] private IReadOnlyList<Alarm> open = [];
     [ObservableProperty] private IReadOnlyList<Alarm> history = [];
