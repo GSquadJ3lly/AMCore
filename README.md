@@ -43,4 +43,8 @@ dotnet publish src/AMCore.Desktop -c Release --no-restore -r win-x64 --self-cont
 
 Die Version in `Directory.Build.props` nach Semantic Versioning pflegen und Änderungen im Changelog festhalten. Ein Tag der Form `vMAJOR.MINOR.PATCH` auf dem freigegebenen Commit stößt den Windows-Build an. Bei übereinstimmender Version und erfolgreichem Test erstellt die Pipeline ein GitHub Release mit Einzel-EXE, Inno-Setup-Installer und SHA-256-Prüfsummen. Ein normaler Feature-Build veröffentlicht ausschließlich Actions-Artefakte.
 
+## Updates
+
+Unter **Update** prüft AMCore die GitHub-Releases von `GSquadJ3lly/AMCore`. Ist eine neuere Version vorhanden, lädt **Update installieren** den Installer, vergleicht die SHA-256-Prüfsumme aus `SHA256SUMS` und startet die Installation still. AMCore beendet sich dabei und startet danach neu. Betriebsdaten unter `%LOCALAPPDATA%\AMCore` bleiben erhalten. Voraussetzungen: AMCore wurde einmal mit dem Setup installiert, das Release ist öffentlich lesbar, und die Version in `Directory.Build.props` wurde vor dem Tag erhöht. Eine nicht installierte EXE aktualisiert sich nicht selbst.
+
 [Projektstand](PROJECT_STATE.md) · [Architektur](ARCHITECTURE.md) · [Funktionsmatrix](FEATURE_MATRIX.md) · [Integrationen](INTEGRATION_MATRIX.md) · [Betriebsgrenzen](SECURITY.md)

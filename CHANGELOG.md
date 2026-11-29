@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Update-System: Register **Update** prüft GitHub-Releases, lädt den Installer, prüft die SHA-256-Summe und installiert still mit Neustart der Anwendung. Der Installer startet die Anwendung nach `/Relaunch=1` neu.
 - Strukturaustausch: Export der Objekthierarchie als versioniertes JSON, geprüfte Vorschau und additive Übernahme in einer Transaktion (Register **Struktur-Austausch**).
 
 ## 0.1.0 · Entwicklungsstand
