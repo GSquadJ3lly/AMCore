@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.2.0 · Entwicklungsstand
+
+- Neues dunkles Design mit Akzentfarben, Anmeldung und Statusleiste mit Zählern.
+- Operatormodul: Anlagenbaum, Alarmstapel mit Filter und Nur-Notfälle, Bearbeitung mit Maßnahmen, Notiz und Verlauf.
+- Verwaltung: Arbeitsplatzeinstellungen, versionierte Maßnahmenpläne, Benutzer mit Rollen, Verwaltungsjournal und SQLite-Online-Sicherung.
+- Migration `20261129000200_Operations` erweitert bestehende Datenbanken, `Journal.AlarmId` wird optional.
+
 ## Unveröffentlicht
 
 - Update-System: Register **Update** prüft GitHub-Releases, lädt den Installer, prüft die SHA-256-Summe und installiert still mit Neustart der Anwendung. Der Installer startet die Anwendung nach `/Relaunch=1` neu.

@@ -1,4 +1,4 @@
-# Übergabe · 0.1.0
+# Übergabe · 0.2.0
 
 **Erreichter Entwicklungsmeilenstein:** Aus einem leeren Repository entstand ein durchgängiger lokaler Simulationsablauf. Eine Bedienperson legt eine Objektstruktur an, löst eine typisierte Meldung aus, sieht sie priorisiert im Eingang und quittiert sie. Die Datenbank erhält Meldung, Quellpfad bei Eingang, Bearbeiter und Journal bei einem erneuten Öffnen. Für Struktur und Simulationsbetrieb sind keine Geheimnisse und keine laufenden Dienste erforderlich.
 
@@ -21,6 +21,12 @@ Export und Import der Objekthierarchie als versioniertes JSON (`amcore-structure
 In Application liegen `AppVersion` und `UpdateService` (Versionsvergleich, Release-Auswertung, begrenzter Download, Prüfsumme, einzeln geprüfte Weiterleitungen). Das Register **Update** im Arbeitsplatz bietet **Nach Updates suchen** und **Update installieren**. Der Installer wird still mit `/Relaunch=1` gestartet, die Anwendung beendet sich und der Installer startet sie neu. Der Workflow läuft zusätzlich für `develop`.
 
 **Testnachweis:** `tests/AMCore.Tests/UpdateTests.cs` prüft Versionslogik, Release-Auswertung, Ablehnung unzulässiger Quellen, Prüfsummen, Download gegen einen simulierten Server und Verwerfen manipulierter Downloads. Kompilierung und Testlauf stehen aus. Der Neustartablauf, Dateisperren der laufenden EXE und der echte Download von GitHub sind nicht auf Windows geprüft.
+
+## Operatormodul 0.2.0 (auf develop, ungeprüft)
+
+Neues dunkles Design mit Akzentfarben, Kopfbereich mit Anmeldung und Statusleiste mit Notfall-, Bearbeitungs- und Offen-Zählern. Das Operatormodul zeigt links den Anlagenbaum, in der Mitte den Alarmstapel mit Filter und Nur-Notfälle-Schalter und rechts die Bearbeitung mit Maßnahmen, Notiz und Verlauf. Die Verwaltung enthält Arbeitsplatzeinstellungen, versionierte Maßnahmenpläne, Benutzer mit Rollen (Administrator, Operator, Betrachter), Verwaltungsjournal und SQLite-Online-Sicherung. Die Migration `20261129000200_Operations` erweitert eine bestehende Datenbank und macht `Journal.AlarmId` optional. Der Windows-Smoke meldet sich jetzt an und öffnet die Verwaltung.
+
+**Testnachweis:** `tests/AMCore.Tests/OperationsTests.cs` prüft Anmeldung und Rollen, Planversion und Schritte, Notizen und Journal, Einstellungsvalidierung, Sicherung und Migration mit Altbestand. Kompilierung und Testlauf stehen aus. Das Design, die Bearbeitung und die Verwaltung sind nicht auf Windows geprüft. Die Akustik und die automatische Aktualisierung sind als Einstellung gespeichert, aber noch nicht als laufende Funktion umgesetzt.
 
 ## Herstellerquellen und Update-Quelle (2026-11-29)
 

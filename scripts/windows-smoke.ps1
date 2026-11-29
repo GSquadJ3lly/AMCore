@@ -55,6 +55,7 @@ $previousData = $env:AMCORE_DATA_DIR
 $env:AMCORE_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 try {
     Open-Station
+    Press 'Anmelden'
     Click-Tab 'Objektverwaltung'
     $edit = Wait-For { Find-Control $window 'Objektname' ([Windows.Automation.ControlType]::Edit) } 'Eingabefeld'
     $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Pruefwerk')
@@ -62,6 +63,7 @@ try {
     $node = Wait-For { Find-Control $window 'Pruefwerk' ([Windows.Automation.ControlType]::TreeItem) } 'Gespeichertes Objekt'
     $node.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Click-Tab 'Anlagensimulator'
+    $null = Wait-For { Find-Control $window 'Nicht angemeldet' ([Windows.Automation.ControlType]::Text) } 'Abmeldung'
     Press ('Meldung ausl' + [char]0xF6 + 'sen')
     $null = Wait-For { Find-Control $window 'Offene Meldungen: 1' ([Windows.Automation.ControlType]::Text) } 'Gespeicherte Meldung'
     Close-Station
@@ -75,8 +77,9 @@ try {
     Press 'Quittieren'
     $null = Wait-For { Find-Control $window 'Offene Meldungen: 0' ([Windows.Automation.ControlType]::Text) } 'Quittierung'
     Click-Tab 'Ereignisjournal'
+    Click-Tab 'Verwaltung'
     Close-Station
-    Write-Output 'Windows-Smoke bestanden: Objekt, Simulation, Wiederanlauf, Quittierung.'
+    Write-Output 'Windows-Smoke bestanden: Anmeldung, Objekt, Simulation, Wiederanlauf, Quittierung, Verwaltung.'
 } finally {
     if ($proc -and -not $proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
     $env:AMCORE_DATA_DIR = $previousData
