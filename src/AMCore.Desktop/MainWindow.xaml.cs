@@ -16,6 +16,18 @@ public partial class MainWindow : Window
 
     private StationViewModel Model => (StationViewModel)DataContext;
 
+    private void OnPasswordChanged(object sender, RoutedEventArgs e) =>
+        Model.Password = ((System.Windows.Controls.PasswordBox)sender).Password;
+
+    private void OnNewPasswordChanged(object sender, RoutedEventArgs e) =>
+        Model.NewPassword = ((System.Windows.Controls.PasswordBox)sender).Password;
+
+    private void OnBackup(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Zielordner für die Datensicherung" };
+        if (dialog.ShowDialog(this) == true) _ = Model.CreateBackup(dialog.FolderName);
+    }
+
     private void SelectNode(object sender, RoutedPropertyChangedEventArgs<object> e) =>
         Model.SelectedNode = e.NewValue as TreeItem;
 
