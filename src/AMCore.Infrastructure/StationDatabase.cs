@@ -85,6 +85,18 @@ internal sealed class StationDatabase(DbContextOptions<StationDatabase> options)
     public DbSet<PlanRow> Plans => Set<PlanRow>();
     public DbSet<WorkStepRow> WorkSteps => Set<WorkStepRow>();
     public DbSet<SettingRow> Settings => Set<SettingRow>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AssetRow>().ToTable("Assets").HasKey(x => x.Id);
+        modelBuilder.Entity<AlarmRow>().ToTable("Alarms").HasKey(x => x.Id);
+        modelBuilder.Entity<JournalRow>().ToTable("Journal").HasKey(x => x.Id);
+        modelBuilder.Entity<JournalRow>().Property(x => x.AlarmId).IsRequired(false);
+        modelBuilder.Entity<UserRow>().ToTable("Users").HasKey(x => x.Id);
+        modelBuilder.Entity<PlanRow>().ToTable("Plans").HasKey(x => x.Id);
+        modelBuilder.Entity<WorkStepRow>().ToTable("WorkSteps").HasKey(x => x.Id);
+        modelBuilder.Entity<SettingRow>().ToTable("Settings").HasKey(x => x.Key);
+    }
 }
 
 [DbContext(typeof(StationDatabase))]
