@@ -93,20 +93,94 @@ public sealed class StructureTests : IDisposable
         Assert.True(Open().Acknowledge(alarmId, "Testbediener"));
     }
 
+    [Fact]
+    public void StructureV2ImportsAreaMembershipsAdditivelyAndIdempotently()
+    {
+        var source = Open("source.db");
+        var root = source.Add(null, "Nord");
+        var child = source.Add(root.Id, "Werk");
+        var sourceArea = source.CreateArea("Einsatz", "Operator");
+        source.AssignArea(root.Id, sourceArea.Id, "Operator");
+        source.AssignArea(child.Id, sourceArea.Id, "Operator");
+        var json = StructureFile.Serialize(source.Assets(), source.AreaAssignments());
+
+        Assert.Contains("\"version\": 2", json);
+        Assert.Contains("\"areas\"", json);
+        var nodes = StructureFile.Parse(json);
+        var target = Open("target.db");
+        var existingRoot = target.Add(null, "Nord");
+        var localArea = target.CreateArea("Lokal", "Operator");
+        target.AssignArea(existingRoot.Id, localArea.Id, "Operator");
+
+        Assert.Equal(1, target.ImportStructure(nodes).AdditionCount);
+
+        var areas = target.Areas();
+        var importedArea = Assert.Single(areas, area => area.Name == "Einsatz");
+        Assert.Equal(1, areas.Count(area => area.Name.Equals("Einsatz", StringComparison.OrdinalIgnoreCase)));
+        Assert.Contains(target.AreaAssignments(assetId: existingRoot.Id), assignment => assignment.AreaId == localArea.Id);
+        Assert.Contains(target.AreaAssignments(assetId: existingRoot.Id), assignment => assignment.AreaId == importedArea.Id);
+        var importedChild = Assert.Single(target.Assets(), asset => asset.ParentId == existingRoot.Id);
+        Assert.Contains(target.AreaAssignments(assetId: importedChild.Id), assignment => assignment.AreaId == importedArea.Id);
+        var journalCount = target.Journal().Count;
+
+        Assert.Equal(0, target.ImportStructure(nodes).AdditionCount);
+        Assert.Equal(journalCount, target.Journal().Count);
+        Assert.Equal(2, target.AreaAssignments(areaId: importedArea.Id).Count);
+    }
+
+    [Fact]
+    public void VersionOneStructureRemainsReadableWithoutAreaAssignments()
+    {
+        var nodes = StructureFile.Parse(Document("""[ { "kind": "Kunde", "name": "Alt" } ]"""));
+
+        Assert.Empty(Assert.Single(nodes).Areas);
+        var station = Open();
+        Assert.Equal(1, station.ImportStructure(nodes).AdditionCount);
+        Assert.Empty(station.AreaAssignments());
+    }
+
+    [Fact]
+    public void ExportPreservesNamesDistinctUnderSqliteNoCase()
+    {
+        var source = Open("source.db");
+        var root = source.Add(null, "Nord");
+        var lower = source.CreateArea("über", "Operator");
+        var upper = source.CreateArea("ÜBER", "Operator");
+        source.AssignArea(root.Id, lower.Id, "Operator");
+        source.AssignArea(root.Id, upper.Id, "Operator");
+
+        var nodes = StructureFile.Parse(StructureFile.Serialize(source.Assets(), source.AreaAssignments()));
+        Assert.Equal(2, Assert.Single(nodes).Areas.Count);
+        var target = Open("target.db");
+        target.ImportStructure(nodes);
+        Assert.Equal(2, target.Areas().Count);
+    }
+
     [Theory]
     [InlineData("{ not json")]
     [InlineData("[]")]
     [InlineData("""{ "format": "fremd", "version": 1, "nodes": [] }""")]
-    [InlineData("""{ "format": "amcore-structure", "version": 2, "nodes": [] }""")]
+    [InlineData("""{ "format": "amcore-structure", "version": 3, "nodes": [] }""")]
     [InlineData("""{ "format": "amcore-structure", "version": 1 }""")]
     [InlineData("""{ "format": "amcore-structure", "version": 1, "nodes": [ { "kind": "Standort", "name": "Falsch" } ] }""")]
     [InlineData("""{ "format": "amcore-structure", "version": 1, "nodes": [ { "kind": "Kunde", "name": "A" }, { "kind": "Kunde", "name": "a" } ] }""")]
     [InlineData("""{ "format": "amcore-structure", "version": 1, "nodes": [ { "kind": "Kunde", "name": "   " } ] }""")]
     [InlineData("""{ "format": "amcore-structure", "version": 1, "nodes": [ { "kind": "Kunde", "name": "A", "extra": 1 } ] }""")]
+    [InlineData("""{ "format": "amcore-structure", "version": 1, "nodes": [ { "kind": "Kunde", "name": "A", "areas": ["Bereich"] } ] }""")]
+    [InlineData("""{ "format": "amcore-structure", "version": 2, "nodes": [ { "kind": "Kunde", "name": "A", "areas": ["Bereich", "bereich"] } ] }""")]
     public void InvalidFilesAreRejectedWithHints(string json)
     {
         var error = Assert.Throws<StructureFormatException>(() => StructureFile.Parse(json));
         Assert.NotEmpty(error.Problems);
+    }
+
+    [Theory]
+    [InlineData("""{ "format": "amcore-structure", "format": "amcore-structure", "version": 1, "nodes": [] }""")]
+    [InlineData("""{ "format": "amcore-structure", "version": 1, "nodes": [], "nodes": [] }""")]
+    public void DuplicateRootFieldsAreRejected(string json)
+    {
+        var error = Assert.Throws<StructureFormatException>(() => StructureFile.Parse(json));
+        Assert.Contains(error.Problems, problem => problem.Contains("kommt doppelt vor"));
     }
 
     [Fact]
@@ -136,6 +210,30 @@ public sealed class StructureTests : IDisposable
         command.CommandText = "DROP TRIGGER FailAsset";
         command.ExecuteNonQuery();
         Assert.Equal(2, station.ImportStructure(nodes).AdditionCount);
+    }
+
+    [Fact]
+    public void AreaJournalFailureRollsBackImportedObjectsAndAreas()
+    {
+        var station = Open();
+        var existing = station.Add(null, "Bestand");
+        var journalCount = station.Journal().Count;
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FileOf("station.db") }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "CREATE TRIGGER FailImportedAreaJournal BEFORE INSERT ON Journal WHEN NEW.Action = 'Bereichszuordnung hinzugefügt' BEGIN SELECT RAISE(ABORT,'test imported area journal failed'); END;";
+        command.ExecuteNonQuery();
+        var nodes = StructureFile.Parse("""{ "format": "amcore-structure", "version": 2, "nodes": [ { "kind": "Kunde", "name": "Neu", "areas": ["Einsatz"] } ] }""");
+
+        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.ImportStructure(nodes));
+        Assert.Equal([existing], station.Assets().ToArray());
+        Assert.Empty(station.Areas());
+        Assert.Empty(station.AreaAssignments());
+        Assert.Equal(journalCount, station.Journal().Count);
+        command.CommandText = "DROP TRIGGER FailImportedAreaJournal";
+        command.ExecuteNonQuery();
+        Assert.Equal(1, station.ImportStructure(nodes).AdditionCount);
+        Assert.Single(station.AreaAssignments());
     }
 
     public void Dispose()

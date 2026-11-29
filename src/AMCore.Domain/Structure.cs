@@ -1,7 +1,10 @@
 namespace AMCore.Domain;
 
 // Knoten einer Strukturdatei. Der Typ ergibt sich aus der Tiefe und wird beim Einlesen gegen die Hierarchie geprüft.
-public sealed record StructureNode(NodeKind Kind, string Name, IReadOnlyList<StructureNode> Children);
+public sealed record StructureNode(NodeKind Kind, string Name, IReadOnlyList<StructureNode> Children)
+{
+    public IReadOnlyList<string> Areas { get; init; } = [];
+}
 
 public static class NameRules
 {

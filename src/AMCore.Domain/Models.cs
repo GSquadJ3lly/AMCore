@@ -27,7 +27,12 @@ public static class Hierarchy
     }
 }
 
-public sealed record Asset(long Id, long? ParentId, NodeKind Kind, string Name);
+public sealed record Asset(long Id, long? ParentId, NodeKind Kind, string Name, long? ArchiveRootId = null)
+{
+    public bool IsArchived => ArchiveRootId.HasValue;
+}
+public sealed record Area(long Id, string Name);
+public sealed record AreaAssignment(long AreaId, string AreaName, long AssetId, string AssetPath);
 public sealed record SimulatedSignal(Guid DeliveryId, long AssetId, SignalKind Kind, DateTimeOffset Occurred);
 public sealed record Alarm(long Id, long AssetId, string SourcePath, SignalKind Kind, Priority Priority,
     DateTimeOffset Occurred, DateTimeOffset? Acknowledged, string? Operator)
@@ -35,7 +40,8 @@ public sealed record Alarm(long Id, long AssetId, string SourcePath, SignalKind 
     public string Status => Acknowledged.HasValue ? "Quittiert" : "Offen";
     public DateTime LocalTime => Occurred.LocalDateTime;
 }
-public sealed record JournalEntry(long Id, long AlarmId, string Action, string Actor, DateTimeOffset Time)
+public sealed record JournalEntry(long Id, long? AlarmId, string Action, string Actor, DateTimeOffset Time,
+    long? AssetId = null, string? Details = null)
 {
     public DateTime LocalTime => Time.LocalDateTime;
 }

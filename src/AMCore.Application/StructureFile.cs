@@ -15,14 +15,16 @@ public sealed class StructureFormatException(IReadOnlyList<string> problems)
 public static class StructureFile
 {
     public const string FormatName = "amcore-structure";
-    public const int CurrentVersion = 1;
+    public const int LegacyVersion = 1;
+    public const int CurrentVersion = 2;
     public const int MaxBytes = 20_000_000;
     public const int MaxNodes = 50_000;
     private const int MaxProblems = 50;
 
-    public static string Serialize(IReadOnlyList<Asset> assets)
+    public static string Serialize(IReadOnlyList<Asset> assets, IReadOnlyList<AreaAssignment>? assignments = null)
     {
         var lookup = assets.ToLookup(x => x.ParentId ?? 0);
+        var areaLookup = (assignments ?? []).ToLookup(x => x.AssetId);
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions
         {
@@ -33,24 +35,33 @@ public static class StructureFile
             writer.WriteString("format", FormatName);
             writer.WriteNumber("version", CurrentVersion);
             writer.WriteStartArray("nodes");
-            WriteLevel(writer, lookup, 0);
+            WriteLevel(writer, lookup, areaLookup, 0);
             writer.WriteEndArray();
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private static void WriteLevel(Utf8JsonWriter writer, ILookup<long, Asset> lookup, long parent)
+    private static void WriteLevel(Utf8JsonWriter writer, ILookup<long, Asset> lookup,
+        ILookup<long, AreaAssignment> areaLookup, long parent)
     {
         foreach (var asset in lookup[parent].OrderBy(x => x.Id))
         {
             writer.WriteStartObject();
             writer.WriteString("kind", asset.Kind.ToString());
             writer.WriteString("name", asset.Name);
+            var areas = areaLookup[asset.Id].Select(x => x.AreaName).DistinctBy(NameRules.Key)
+                .Order(StringComparer.OrdinalIgnoreCase).ThenBy(x => x, StringComparer.Ordinal).ToArray();
+            if (areas.Length > 0)
+            {
+                writer.WriteStartArray("areas");
+                foreach (var area in areas) writer.WriteStringValue(area);
+                writer.WriteEndArray();
+            }
             if (lookup[asset.Id].Any())
             {
                 writer.WriteStartArray("children");
-                WriteLevel(writer, lookup, asset.Id);
+                WriteLevel(writer, lookup, areaLookup, asset.Id);
                 writer.WriteEndArray();
             }
             writer.WriteEndObject();
@@ -70,14 +81,23 @@ public static class StructureFile
         {
             var reader = new Reader();
             IReadOnlyList<StructureNode> nodes = [];
+            JsonElement nodesValue = default;
+            var schemaVersion = 0;
+            var nodesFound = false;
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 reader.Add("Die Datei muss ein JSON-Objekt enthalten.");
             else
             {
-                bool formatOk = false, versionOk = false, nodesFound = false;
+                bool formatOk = false, versionOk = false;
+                var seen = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var property in root.EnumerateObject())
                 {
+                    if (!seen.Add(property.Name))
+                    {
+                        reader.Add($"Das Feld '{Printable(property.Name)}' kommt doppelt vor.");
+                        continue;
+                    }
                     switch (property.Name)
                     {
                         case "format":
@@ -85,11 +105,12 @@ public static class StructureFile
                             break;
                         case "version":
                             versionOk = property.Value.ValueKind == JsonValueKind.Number &&
-                                property.Value.TryGetInt32(out var number) && number == CurrentVersion;
+                                property.Value.TryGetInt32(out schemaVersion) &&
+                                schemaVersion is >= LegacyVersion and <= CurrentVersion;
                             break;
                         case "nodes":
                             nodesFound = true;
-                            nodes = reader.Level(property.Value, null, "");
+                            nodesValue = property.Value;
                             break;
                         default:
                             reader.Add($"Unbekanntes Feld '{Printable(property.Name)}'.");
@@ -97,8 +118,9 @@ public static class StructureFile
                     }
                 }
                 if (!formatOk) reader.Add($"Das Feld 'format' fehlt oder ist nicht '{FormatName}'.");
-                if (!versionOk) reader.Add($"Das Feld 'version' fehlt oder wird nicht unterstützt (erwartet {CurrentVersion}).");
+                if (!versionOk) reader.Add($"Das Feld 'version' fehlt oder wird nicht unterstützt (erwartet {LegacyVersion} oder {CurrentVersion}).");
                 if (!nodesFound) reader.Add("Das Feld 'nodes' fehlt.");
+                else nodes = reader.Level(nodesValue, null, "", schemaVersion >= CurrentVersion);
             }
             if (reader.Problems.Count > 0) throw new StructureFormatException(reader.Problems);
             return nodes;
@@ -122,7 +144,8 @@ public static class StructureFile
             if (Problems.Count < MaxProblems) Problems.Add(text);
         }
 
-        public IReadOnlyList<StructureNode> Level(JsonElement array, NodeKind? parentKind, string parentPath)
+        public IReadOnlyList<StructureNode> Level(JsonElement array, NodeKind? parentKind, string parentPath,
+            bool supportsAreas)
         {
             var result = new List<StructureNode>();
             var place = parentPath.Length == 0 ? "Oberste Ebene" : parentPath;
@@ -146,13 +169,14 @@ public static class StructureFile
                     Add($"Mehr als {MaxNodes} Objekte in einer Datei.");
                     break;
                 }
-                var node = Node(item, expected.Value, parentPath, names);
+                var node = Node(item, expected.Value, parentPath, names, supportsAreas);
                 if (node != null) result.Add(node);
             }
             return result;
         }
 
-        private StructureNode? Node(JsonElement item, NodeKind expected, string parentPath, HashSet<string> names)
+        private StructureNode? Node(JsonElement item, NodeKind expected, string parentPath, HashSet<string> names,
+            bool supportsAreas)
         {
             var place = parentPath.Length == 0 ? "Oberste Ebene" : parentPath;
             if (item.ValueKind != JsonValueKind.Object)
@@ -163,6 +187,8 @@ public static class StructureFile
             string? kind = null, rawName = null;
             JsonElement children = default;
             var hasChildren = false;
+            JsonElement areas = default;
+            var hasAreas = false;
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in item.EnumerateObject())
             {
@@ -182,6 +208,10 @@ public static class StructureFile
                     case "children":
                         children = property.Value;
                         hasChildren = true;
+                        break;
+                    case "areas" when supportsAreas:
+                        areas = property.Value;
+                        hasAreas = true;
                         break;
                     default:
                         Add($"{place}: Unbekanntes Feld '{Printable(property.Name)}'.");
@@ -205,8 +235,42 @@ public static class StructureFile
                 Add($"{path}: Typ '{Printable(kind)}' passt nicht zur Ebene, erwartet '{expected}'.");
             if (!names.Add(NameRules.Key(name)))
                 Add($"{path}: Der Name kommt auf dieser Ebene doppelt vor.");
-            IReadOnlyList<StructureNode> nested = hasChildren ? Level(children, expected, path) : Array.Empty<StructureNode>();
-            return new StructureNode(expected, name, nested);
+            var areaNames = ReadAreas(areas, hasAreas, path);
+            IReadOnlyList<StructureNode> nested = hasChildren
+                ? Level(children, expected, path, supportsAreas)
+                : Array.Empty<StructureNode>();
+            return new StructureNode(expected, name, nested) { Areas = areaNames };
+        }
+
+        private IReadOnlyList<string> ReadAreas(JsonElement areas, bool present, string path)
+        {
+            if (!present) return [];
+            if (areas.ValueKind != JsonValueKind.Array)
+            {
+                Add($"{path}: 'areas' muss eine Liste von Bereichsnamen sein.");
+                return [];
+            }
+            var result = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in areas.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String || item.GetString() is not string rawName)
+                {
+                    Add($"{path}: Jeder Bereichsname muss Text sein.");
+                    continue;
+                }
+                string name;
+                try { name = Hierarchy.Name(rawName); }
+                catch (ArgumentException)
+                {
+                    Add($"{path}: Ungültiger Bereichsname '{Printable(rawName)}'.");
+                    continue;
+                }
+                if (!seen.Add(NameRules.Key(name)))
+                    Add($"{path}: Der Bereich '{Printable(name)}' ist mehrfach aufgeführt.");
+                else result.Add(name);
+            }
+            return result;
         }
     }
 }
