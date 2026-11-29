@@ -11,10 +11,18 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = model;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(model.Password) && model.Password.Length == 0) PasswordInput.Clear();
+            if (args.PropertyName == nameof(model.Confirmation) && model.Confirmation.Length == 0) ConfirmationInput.Clear();
+        };
         UpdatePanel.DataContext = update;
     }
 
     private StationViewModel Model => (StationViewModel)DataContext;
+
+    private void OnConfirmationChanged(object sender, RoutedEventArgs e) =>
+        Model.Confirmation = ((System.Windows.Controls.PasswordBox)sender).Password;
 
     private void OnPasswordChanged(object sender, RoutedEventArgs e) =>
         Model.Password = ((System.Windows.Controls.PasswordBox)sender).Password;

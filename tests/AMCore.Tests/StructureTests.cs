@@ -17,16 +17,17 @@ public sealed class StructureTests : IDisposable
     {
         var station = new SqliteStation(FileOf(name), clock);
         station.Initialize();
+        if (!station.HasUsers()) station.SetInitialPassword("Testbediener", "Test-12345", "Test-12345");
         return station;
     }
 
     private static void Seed(SqliteStation station)
     {
-        var nord = station.Add(null, "Nord");
-        var werk = station.Add(nord.Id, "Werk");
-        station.Add(werk.Id, "Halle");
-        station.Add(nord.Id, "Lager");
-        station.Add(null, "Süd");
+        var nord = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
+        var werk = station.Add(station.SignIn("Testbediener", "Test-12345"), nord.Id, "Werk");
+        station.Add(station.SignIn("Testbediener", "Test-12345"), werk.Id, "Halle");
+        station.Add(station.SignIn("Testbediener", "Test-12345"), nord.Id, "Lager");
+        station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Süd");
     }
 
     private static string Document(string nodes) =>
@@ -46,7 +47,7 @@ public sealed class StructureTests : IDisposable
         Seed(source);
         var json = StructureFile.Serialize(source.Assets());
         var target = Open("b.db");
-        var plan = target.ImportStructure(StructureFile.Parse(json));
+        var plan = target.ImportStructure(target.SignIn("Testbediener", "Test-12345"), StructureFile.Parse(json));
         Assert.Equal(5, plan.AdditionCount);
         Assert.Equal(0, plan.ExistingCount);
         Assert.Equal(Paths(source.Assets()), Paths(Open("b.db").Assets()));
@@ -61,7 +62,7 @@ public sealed class StructureTests : IDisposable
         var before = station.Assets();
         var nodes = StructureFile.Parse(StructureFile.Serialize(before));
         Assert.Equal(0, station.PreviewStructure(nodes).AdditionCount);
-        var plan = station.ImportStructure(nodes);
+        var plan = station.ImportStructure(station.SignIn("Testbediener", "Test-12345"), nodes);
         Assert.Equal(0, plan.AdditionCount);
         Assert.Equal(5, plan.ExistingCount);
         Assert.Equal(before.ToArray(), Open().Assets().ToArray());
@@ -71,15 +72,15 @@ public sealed class StructureTests : IDisposable
     public void ImportAddsOnlyMissingObjectsAndKeepsIdentityAndHistory()
     {
         var station = Open();
-        var nord = station.Add(null, "Nord");
-        var halle = station.Add(nord.Id, "Halle");
+        var nord = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
+        var halle = station.Add(station.SignIn("Testbediener", "Test-12345"), nord.Id, "Halle");
         var alarmId = station.Receive(new PanelSimulator(clock).Emit(halle.Id, SignalKind.Brand));
         var nodes = StructureFile.Parse(Document("""[ { "kind": "Kunde", "name": "NORD", "children": [ { "kind": "Standort", "name": "Halle", "children": [ { "kind": "Gebäude", "name": "Block A" } ] }, { "kind": "Standort", "name": "Neu" } ] } ]"""));
         var preview = station.PreviewStructure(nodes);
         Assert.Equal(2, preview.ExistingCount);
         Assert.Equal(2, preview.AdditionCount);
         Assert.Equal(2, station.Assets().Count);
-        var plan = station.ImportStructure(nodes);
+        var plan = station.ImportStructure(station.SignIn("Testbediener", "Test-12345"), nodes);
         Assert.Equal(2, plan.AdditionCount);
         var assets = Open().Assets();
         Assert.Equal(4, assets.Count);
@@ -90,7 +91,7 @@ public sealed class StructureTests : IDisposable
             Paths(assets));
         var alarm = Assert.Single(Open().Alarms(false));
         Assert.Equal("Nord / Halle", alarm.SourcePath);
-        Assert.True(Open().Acknowledge(alarmId, "Testbediener"));
+        Assert.True(station.BeginWork(station.SignIn("Testbediener", "Test-12345"), alarmId));
     }
 
     [Theory]
@@ -124,18 +125,18 @@ public sealed class StructureTests : IDisposable
     public void FailureInTheMiddleOfImportRollsBackEveryNewObject()
     {
         var station = Open();
-        var existing = station.Add(null, "Bestand");
+        var existing = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Bestand");
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FileOf("station.db") }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "CREATE TRIGGER FailAsset BEFORE INSERT ON Assets WHEN NEW.Name = 'Defekt' BEGIN SELECT RAISE(ABORT,'test asset write failed'); END;";
         command.ExecuteNonQuery();
         var nodes = StructureFile.Parse(Document("""[ { "kind": "Kunde", "name": "Neu", "children": [ { "kind": "Standort", "name": "Defekt" } ] } ]"""));
-        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.ImportStructure(nodes));
+        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.ImportStructure(station.SignIn("Testbediener", "Test-12345"), nodes));
         Assert.Equal([existing], Open().Assets().ToArray());
         command.CommandText = "DROP TRIGGER FailAsset";
         command.ExecuteNonQuery();
-        Assert.Equal(2, station.ImportStructure(nodes).AdditionCount);
+        Assert.Equal(2, station.ImportStructure(station.SignIn("Testbediener", "Test-12345"), nodes).AdditionCount);
     }
 
     public void Dispose()

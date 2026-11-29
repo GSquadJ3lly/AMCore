@@ -34,3 +34,5 @@ Daraus folgen für AMCore als nächste eigene Funktionen: Maßnahmenpläne mit v
 ## Nachweisverfahren
 
 Für jeden Referenzbeleg Produkt, Version, Dokumenttitel, Fundstelle und zulässige Nutzung erfassen. Den realen Ablauf mit Eingangszustand, Bedienhandlungen, Rückmeldungen, Fehlerfällen und Nachwirkung protokollieren. Erst danach den Status der betroffenen Zeile für das jeweilige Original ändern. Protokollbeschreibungen benötigen eigenständige Integrationsnachweise. Im ersten Abgleich haben Meldequellenkonfiguration, Priorisierung, Quittierung und historische Quellauflösung Vorrang.
+
+Die Operatorprüfung auf codex umfasst den Wiederanlauf mit übernommenem Alarm, Pflichtschritte, Abschluss, Kennworteinrichtung und geschützte Strukturänderungen. Fensterberechtigungen werden am Datenzugriff erneut geprüft.

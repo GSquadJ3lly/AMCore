@@ -48,3 +48,7 @@ Die Version in `Directory.Build.props` nach Semantic Versioning pflegen und Änd
 Unter **Update** prüft AMCore die GitHub-Releases von `GSquadJ3lly/AMCore`. Ist eine neuere Version vorhanden, lädt **Update installieren** den Installer, vergleicht die SHA-256-Prüfsumme aus `SHA256SUMS` und startet die Installation still. AMCore beendet sich dabei und startet danach neu. Betriebsdaten unter `%LOCALAPPDATA%\AMCore` bleiben erhalten. Voraussetzungen: AMCore wurde einmal mit dem Setup installiert, das Release ist öffentlich lesbar, und die Version in `Directory.Build.props` wurde vor dem Tag erhöht. Eine nicht installierte EXE aktualisiert sich nicht selbst. Ohne veröffentlichtes Release meldet die Prüfung 404. Die [Releases-Seite](https://github.com/GSquadJ3lly/AMCore/releases) zeigt den Stand.
 
 [Projektstand](PROJECT_STATE.md) · [Architektur](ARCHITECTURE.md) · [Funktionsmatrix](FEATURE_MATRIX.md) · [Integrationen](INTEGRATION_MATRIX.md) · [Betriebsgrenzen](SECURITY.md)
+
+## Erstanmeldung und Betrieb
+
+Kontonamen und Kennwort (mindestens acht Zeichen) oben eintragen. Unter **Konto einrichten** das Kennwort bestätigen und **Kennwort festlegen** wählen. Danach **Anmelden**. Ein vorhandenes kennwortloses Konto kann nur vom gleichnamigen Windows-Benutzer eingerichtet werden. Andere kennwortlose Altkonten sind gesperrt. Individuelle Altinstallationen vor dem Upgrade sichern und den Zugang mit einer Kopie überprüfen.

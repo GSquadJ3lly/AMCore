@@ -25,17 +25,20 @@ public sealed class OperationsTests : IDisposable
     {
         var station = Open();
         Assert.False(station.HasUsers());
-        var admin = station.SignIn("Chef", null);
+        station.SetInitialPassword("Chef", "Test-12345", "Test-12345");
+        var admin = station.SignIn("Chef", "Test-12345");
+        Assert.Throws<UnauthorizedAccessException>(() => station.SignIn("Chef", null));
+        Assert.Throws<UnauthorizedAccessException>(() => station.SignIn("Chef", "falsch"));
         Assert.Equal(StationRole.Administrator, admin.Role);
         Assert.True(station.HasUsers());
         station.CreateUser(admin, "Op", StationRole.Operator, "geheim123");
-        station.CreateUser(admin, "Gast", StationRole.Betrachter, null);
+        station.CreateUser(admin, "Gast", StationRole.Betrachter, "Test-12345");
         Assert.Equal(3, station.Users().Count);
         var op = Open().SignIn("Op", "geheim123");
         Assert.Equal(StationRole.Operator, op.Role);
         Assert.Throws<UnauthorizedAccessException>(() => Open().SignIn("Op", "falsch"));
         Assert.Throws<UnauthorizedAccessException>(() => Open().SignIn("Unbekannt", null));
-        Assert.Throws<UnauthorizedAccessException>(() => station.CreateUser(op, "X", StationRole.Operator, null));
+        Assert.Throws<UnauthorizedAccessException>(() => station.CreateUser(op, "X", StationRole.Operator, "Test-12345"));
         Assert.Throws<InvalidOperationException>(() => station.SetRole(admin, "Chef", StationRole.Operator));
     }
 
@@ -43,8 +46,9 @@ public sealed class OperationsTests : IDisposable
     public void PlanSurvivesRestartAndStepsFollowAlarm()
     {
         var station = Open();
-        var admin = station.SignIn("Admin", null);
-        var source = station.Add(null, "Werk");
+        station.SetInitialPassword("Admin", "Test-12345", "Test-12345");
+        var admin = station.SignIn("Admin", "Test-12345");
+        var source = station.Add(admin, null, "Werk");
         station.SavePlan(admin, SignalKind.Brand,
         [
             new PlanStep(0, "Objekt anrufen", 5),
@@ -52,7 +56,12 @@ public sealed class OperationsTests : IDisposable
         ]);
         var id = station.Receive(new PanelSimulator(clock).Emit(source.Id, SignalKind.Brand));
         Assert.Equal(0, station.Detail(id).PlanVersion);
+        Assert.Throws<InvalidOperationException>(() => station.CompleteAlarm(admin, id, "Zu früh"));
         station.BeginWork(admin, id);
+        station = Open();
+        admin = station.SignIn("Admin", "Test-12345");
+        Assert.Equal(id, Assert.Single(station.Alarms(true)).Id);
+        Assert.Equal((0, 1, 1), station.Counts());
         var detail = station.Detail(id);
         Assert.Equal(1, detail.PlanVersion);
         Assert.Equal(2, detail.Steps.Count);
@@ -72,11 +81,16 @@ public sealed class OperationsTests : IDisposable
     public void ViewerCannotOperateAndNotesAreJournaled()
     {
         var station = Open();
-        var admin = station.SignIn("Admin", null);
-        station.CreateUser(admin, "Gast", StationRole.Betrachter, null);
-        var viewer = station.SignIn("Gast", null);
-        var source = station.Add(null, "Werk");
+        station.SetInitialPassword("Admin", "Test-12345", "Test-12345");
+        var admin = station.SignIn("Admin", "Test-12345");
+        station.CreateUser(admin, "Gast", StationRole.Betrachter, "Test-12345");
+        var viewer = station.SignIn("Gast", "Test-12345");
+        var source = station.Add(admin, null, "Werk");
         var id = station.Receive(new PanelSimulator(clock).Emit(source.Id, SignalKind.Einbruch));
+        Assert.Throws<UnauthorizedAccessException>(() => station.Add(viewer, null, "Fremd"));
+        station.SignOut(admin);
+        Assert.Throws<UnauthorizedAccessException>(() => station.Rename(admin, source.Id, "Fremd"));
+        admin = station.SignIn("Admin", "Test-12345");
         Assert.Throws<UnauthorizedAccessException>(() => station.BeginWork(viewer, id));
         Assert.Throws<UnauthorizedAccessException>(() => station.AddNote(viewer, id, "X"));
         Assert.Throws<UnauthorizedAccessException>(() => station.CompleteAlarm(viewer, id, "X"));
@@ -92,7 +106,8 @@ public sealed class OperationsTests : IDisposable
     public void SettingsAreValidatedAndAudited()
     {
         var station = Open();
-        var admin = station.SignIn("Admin", null);
+        station.SetInitialPassword("Admin", "Test-12345", "Test-12345");
+        var admin = station.SignIn("Admin", "Test-12345");
         station.SaveSetting(admin, StationSettings.Company, "Mein Betrieb");
         station.SaveSetting(admin, StationSettings.AutoRefresh, "30");
         Assert.Throws<ArgumentException>(() => station.SaveSetting(admin, StationSettings.AutoRefresh, "999"));
@@ -109,10 +124,11 @@ public sealed class OperationsTests : IDisposable
     public void BackupIsConsistentAndOnlyForAdmins()
     {
         var station = Open();
-        var admin = station.SignIn("Admin", null);
-        station.CreateUser(admin, "Op", StationRole.Operator, null);
-        var op = station.SignIn("Op", null);
-        var source = station.Add(null, "Werk");
+        station.SetInitialPassword("Admin", "Test-12345", "Test-12345");
+        var admin = station.SignIn("Admin", "Test-12345");
+        station.CreateUser(admin, "Op", StationRole.Operator, "Test-12345");
+        var op = station.SignIn("Op", "Test-12345");
+        var source = station.Add(admin, null, "Werk");
         station.Receive(new PanelSimulator(clock).Emit(source.Id, SignalKind.Brand));
         Assert.Throws<UnauthorizedAccessException>(() => station.Backup(op, folder));
         var file = station.Backup(admin, Path.Combine(folder, "backup"));
@@ -151,9 +167,44 @@ public sealed class OperationsTests : IDisposable
         var alarm = Assert.Single(station.Alarms(false));
         Assert.Equal("Werk", alarm.SourcePath);
         Assert.Single(station.Journal());
-        var admin = station.SignIn("Admin", null);
+        station.SetInitialPassword("Admin", "Test-12345", "Test-12345");
+        var admin = station.SignIn("Admin", "Test-12345");
         station.BeginWork(admin, alarm.Id);
         Assert.Equal(AlarmState.InBearbeitung, station.Detail(alarm.Id).State);
+    }
+
+    [Fact]
+    public void StackPagesIncludeAllActiveAlarms()
+    {
+        var station = Open();
+        station.SetInitialPassword("Admin", "Test-12345", "Test-12345");
+        var admin = station.SignIn("Admin", "Test-12345");
+        var asset = station.Add(admin, null, "Standort");
+        var simulator = new PanelSimulator(clock);
+        var first = station.Receive(simulator.Emit(asset.Id, SignalKind.Brand));
+        station.BeginWork(admin, first);
+        for (var i = 0; i < 100; i++) station.Receive(simulator.Emit(asset.Id, SignalKind.Brand));
+        var page = station.Alarms(true);
+        Assert.Equal(100, page.Count);
+        Assert.Equal(first, Assert.Single(station.Alarms(true, page[^1].Id)).Id);
+        Assert.Equal((100, 1, 101), station.Counts());
+    }
+
+    [Fact]
+    public void LegacyPasswordlessAccountRequiresMatchingWindowsIdentityAndConfirmation()
+    {
+        var station = Open();
+        using var connection = new SqliteConnection($"Data Source={FileOf("station.db")}");
+        connection.Open();
+        using var insert = connection.CreateCommand();
+        insert.CommandText = "INSERT INTO Users(Account,Role,Password,Created) VALUES ($account,0,NULL,0)";
+        insert.Parameters.AddWithValue("$account", Environment.UserName);
+        insert.ExecuteNonQuery();
+        Assert.Throws<UnauthorizedAccessException>(() => station.SignIn(Environment.UserName, ""));
+        Assert.Throws<ArgumentException>(() => station.SetInitialPassword(Environment.UserName, "Test-12345", "anders"));
+        station.SetInitialPassword(Environment.UserName, "Test-12345", "Test-12345");
+        Assert.True(station.SignIn(Environment.UserName, "Test-12345").IsAdmin);
+        Assert.Throws<UnauthorizedAccessException>(() => station.SetInitialPassword(Environment.UserName, "Test-67890", "Test-67890"));
     }
 
     public void Dispose()

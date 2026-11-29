@@ -37,8 +37,9 @@ public sealed class SqliteStation : IStation
         return db.Assets.OrderBy(x => x.Id).Select(x => new Asset(x.Id, x.ParentId, x.Kind, x.Name)).ToList();
     }
 
-    public Asset Add(long? parentId, string name)
+    public Asset Add(Session admin, long? parentId, string name)
     {
+        RequireAdmin(admin);
         using var db = new StationDatabase(options);
         using var tx = db.Database.BeginTransaction();
         var parent = parentId is long id ? FindAsset(db, id) : null;
@@ -50,8 +51,9 @@ public sealed class SqliteStation : IStation
         return new(row.Id, parentId, kind, row.Name);
     }
 
-    public void Rename(long id, string name)
+    public void Rename(Session admin, long id, string name)
     {
+        RequireAdmin(admin);
         using var db = new StationDatabase(options);
         FindAsset(db, id).Name = Hierarchy.Name(name);
         SaveAsset(db);
@@ -71,8 +73,9 @@ public sealed class SqliteStation : IStation
         StructurePlanner.Plan(Assets(), nodes);
 
     // Plant gegen den Bestand innerhalb der Schreibtransaktion. Jeder Fehler verwirft alle neuen Objekte.
-    public StructurePlan ImportStructure(IReadOnlyList<StructureNode> nodes)
+    public StructurePlan ImportStructure(Session admin, IReadOnlyList<StructureNode> nodes)
     {
+        RequireAdmin(admin);
         using var db = new StationDatabase(options);
         using var tx = db.Database.BeginTransaction();
         var assets = db.Assets.AsNoTracking().OrderBy(x => x.Id)
@@ -143,19 +146,14 @@ public sealed class SqliteStation : IStation
         return row.Id;
     }
 
-    public bool Acknowledge(long id, string actor)
+    public (int Open, int Active, int Emergency) Counts()
     {
-        var identity = Hierarchy.Name(actor);
         using var db = new StationDatabase(options);
-        using var tx = db.Database.BeginTransaction();
-        var row = db.Alarms.Find(id) ?? throw new KeyNotFoundException("Unbekannte Meldung.");
-        if (row.Acknowledged.HasValue) return false;
-        row.Acknowledged = clock.GetUtcNow().ToUnixTimeMilliseconds();
-        row.Operator = identity;
-        Record(db, id, "Quittiert", identity);
-        db.SaveChanges();
-        tx.Commit();
-        return true;
+        var result = db.Alarms.Where(x => x.State != AlarmState.Erledigt).GroupBy(x => 1)
+            .Select(g => new { Open = g.Count(x => x.State == AlarmState.Offen),
+                Active = g.Count(x => x.State == AlarmState.InBearbeitung),
+                Emergency = g.Count(x => x.Priority == Priority.Notfall) }).SingleOrDefault();
+        return result == null ? (0, 0, 0) : (result.Open, result.Active, result.Emergency);
     }
 
     private void Record(StationDatabase db, long? alarmId, string action, string actor) =>
@@ -164,7 +162,7 @@ public sealed class SqliteStation : IStation
     public int OpenCount()
     {
         using var db = new StationDatabase(options);
-        return db.Alarms.Count(x => x.Acknowledged == null);
+        return db.Alarms.Count(x => x.State != AlarmState.Erledigt);
     }
 
     public IReadOnlyList<Alarm> Alarms(bool openOnly, long? beforeId = null, int count = 100)
@@ -173,7 +171,7 @@ public sealed class SqliteStation : IStation
         var query = db.Alarms.AsNoTracking();
         if (openOnly)
         {
-            query = query.Where(x => x.Acknowledged == null);
+            query = query.Where(x => x.State != AlarmState.Erledigt);
             if (beforeId is long cursor)
             {
                 var priority = db.Alarms.Where(x => x.Id == cursor).Select(x => x.Priority).Single();
@@ -191,25 +189,42 @@ public sealed class SqliteStation : IStation
             x.Acknowledged is long t ? DateTimeOffset.FromUnixTimeMilliseconds(t) : null, x.Operator)).ToList();
     }
 
-    public Session SignIn(string account, string? password)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Session> sessions = new();
+
+    public void SetInitialPassword(string account, string password, string confirmation)
     {
+        if (password != confirmation) throw new ArgumentException("Die Kennwörter stimmen nicht überein.");
         var name = Hierarchy.Name(account);
         using var db = new StationDatabase(options);
         using var tx = db.Database.BeginTransaction();
         var user = db.Users.SingleOrDefault(x => x.Account == name);
-        if (user is null)
+        if (!db.Users.Any())
         {
-            if (db.Users.Any()) throw new UnauthorizedAccessException("Unbekanntes Benutzerkonto.");
             user = new UserRow { Account = name, Role = StationRole.Administrator, Created = clock.GetUtcNow().ToUnixTimeMilliseconds() };
             db.Users.Add(user);
-            Record(db, null, $"Erster lokaler Administrator angelegt: {name}", name);
-            db.SaveChanges();
         }
-        if (user.Password is not null && !Passwords.Verify(password ?? "", user.Password))
-            throw new UnauthorizedAccessException("Das Kennwort ist falsch.");
+        else if (user == null || user.Password != null ||
+            !string.Equals(user.Account, Environment.UserName, StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("Ersteinrichtung nur für ein neues System oder das eigene kennwortlose Windows-Konto möglich.");
+        user.Password = Passwords.Hash(password);
+        Record(db, null, "Kontokennwort eingerichtet", user.Account);
+        db.SaveChanges();
         tx.Commit();
-        return new Session(user.Account, user.Role, Convert.ToHexString(RandomNumberGenerator.GetBytes(16)));
     }
+
+    public Session SignIn(string account, string? password)
+    {
+        var name = Hierarchy.Name(account);
+        using var db = new StationDatabase(options);
+        var user = db.Users.SingleOrDefault(x => x.Account == name);
+        if (user?.Password == null || !Passwords.Verify(password ?? "", user.Password))
+            throw new UnauthorizedAccessException("Anmeldung fehlgeschlagen. Bei Erststart zuerst das Konto einrichten.");
+        var session = new Session(user.Account, user.Role, Convert.ToHexString(RandomNumberGenerator.GetBytes(16)));
+        sessions[session.Ticket] = session;
+        return session;
+    }
+
+    public void SignOut(Session session) => sessions.TryRemove(session.Ticket, out _);
 
     public bool HasUsers()
     {
@@ -233,7 +248,7 @@ public sealed class SqliteStation : IStation
         if (db.Users.Any(x => x.Account == name)) throw new InvalidOperationException("Dieses Konto ist bereits vorhanden.");
         db.Users.Add(new UserRow
         {
-            Account = name, Role = role, Password = string.IsNullOrEmpty(password) ? null : Passwords.Hash(password),
+            Account = name, Role = role, Password = Passwords.Hash(password ?? ""),
             Created = clock.GetUtcNow().ToUnixTimeMilliseconds()
         });
         Record(db, null, $"Benutzer {name} mit Rolle {role} angelegt", admin.Name);
@@ -257,14 +272,21 @@ public sealed class SqliteStation : IStation
         tx.Commit();
     }
 
-    private static void RequireAdmin(Session session)
+    private bool ValidSession(Session session)
     {
-        if (!session.IsAdmin) throw new UnauthorizedAccessException("Diese Funktion erfordert die Rolle Administrator.");
+        if (!sessions.TryGetValue(session.Ticket, out var issued) || issued != session) return false;
+        using var db = new StationDatabase(options);
+        return db.Users.Any(x => x.Account == session.Name && x.Role == session.Role);
     }
 
-    private static void RequireOperator(Session session)
+    private void RequireAdmin(Session session)
     {
-        if (!session.CanOperate) throw new UnauthorizedAccessException("Diese Funktion erfordert die Rolle Operator oder Administrator.");
+        if (!session.IsAdmin || !ValidSession(session)) throw new UnauthorizedAccessException("Diese Funktion erfordert die Rolle Administrator.");
+    }
+
+    private void RequireOperator(Session session)
+    {
+        if (!session.CanOperate || !ValidSession(session)) throw new UnauthorizedAccessException("Diese Funktion erfordert die Rolle Operator oder Administrator.");
     }
 
     public AlarmDetail Detail(long alarmId)
@@ -287,7 +309,7 @@ public sealed class SqliteStation : IStation
         using var db = new StationDatabase(options);
         using var tx = db.Database.BeginTransaction();
         var row = db.Alarms.Find(alarmId) ?? throw new KeyNotFoundException("Unbekannte Meldung.");
-        if (row.State == AlarmState.Erledigt) return false;
+        if (row.State != AlarmState.Offen) return false;
         row.Acknowledged ??= clock.GetUtcNow().ToUnixTimeMilliseconds();
         row.Operator ??= session.Name;
         row.State = AlarmState.InBearbeitung;
@@ -334,6 +356,7 @@ public sealed class SqliteStation : IStation
         using var db = new StationDatabase(options);
         using var tx = db.Database.BeginTransaction();
         var row = db.Alarms.Find(alarmId) ?? throw new KeyNotFoundException("Unbekannte Meldung.");
+        if (row.State != AlarmState.InBearbeitung) throw new InvalidOperationException("Bitte zuerst die Bearbeitung übernehmen.");
         if (db.WorkSteps.Any(x => x.AlarmId == alarmId && x.State == StepState.Ausstehend))
             throw new InvalidOperationException("Es gibt noch ausstehende Maßnahmen. Erst alle Schritte erledigen.");
         row.State = AlarmState.Erledigt;

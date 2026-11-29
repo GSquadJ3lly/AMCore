@@ -39,3 +39,7 @@ Der Update-404 entsteht, weil auf https://github.com/GSquadJ3lly/AMCore/releases
 Vor der nächsten Datenmodelländerung die Prüfkommandos im README ausführen. Für die Windows-Abnahme Actions-Artefakt und Testergebnisse zum Commit prüfen. Zusätzlich Start auf einem frischen Benutzerkonto, Tastaturbedienung, Darstellungswechsel zwischen 100/150/200 Prozent DPI, mehrstufige Objektanlage, Umbenennung, Update über vorhandene Daten und Deinstallation mit Datenerhalt erproben. Ergebnisse und Plattformversion eintragen.
 
 Danach den nächsten Abschnitt aus ROADMAP.md umsetzen. Die Feature-Matrix trennt den implementierten Kern von geplanten Erweiterungen und offenen Herstellerbelegen.
+
+## Korrekturen auf codex
+
+Basis develop c92f6b8. Der Alarmstapel enthält offene und in Bearbeitung befindliche Vorgänge bis zum Abschluss. Die Zähler beziehen sich auf den gesamten DB-Bestand. Der Windows-Smoke führt den Vorgang von der Kontoeinrichtung bis zum Abschluss nach Neustart aus. Stabile Releases verlangen einen Tag-Commit in der Historie von main.

@@ -54,33 +54,61 @@ function Close-Station {
 
 $previousData = $env:AMCORE_DATA_DIR
 $env:AMCORE_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
-try {
-    Open-Station
-    Press 'Anmelden'
-    Click-Tab 'Objektverwaltung'
-    $edit = Wait-For { Find-Control $window 'Objektname' ([Windows.Automation.ControlType]::Edit) } 'Eingabefeld'
-    $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Pruefwerk')
-    Press 'Kunde anlegen'
-    $node = Wait-For { Find-Control $window 'Pruefwerk' ([Windows.Automation.ControlType]::TreeItem) } 'Gespeichertes Objekt'
-    $node.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    Click-Tab 'Anlagensimulator'
-    $null = Wait-For { Find-Control $window 'Nicht angemeldet' ([Windows.Automation.ControlType]::Text) } 'Abmeldung'
-    Press ('Meldung ausl' + [char]0xF6 + 'sen')
-    $null = Wait-For { Find-Control $window 'Offene Meldungen: 1' ([Windows.Automation.ControlType]::Text) } 'Gespeicherte Meldung'
-    Close-Station
-    Open-Station
-    $null = Wait-For { Find-Control $window 'Offene Meldungen: 1' ([Windows.Automation.ControlType]::Text) } 'Wiederanlauf'
+function Edit-Value([string]$Name, [string]$Value) {
+    $edit = Wait-For { Find-Control $window $Name ([Windows.Automation.ControlType]::Edit) } $Name
+    $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Value)
+}
+
+function Wait-Text([string]$Text) {
+    $null = Wait-For { Find-Control $window $Text ([Windows.Automation.ControlType]::Text) } $Text
+}
+
+function Select-Alarm {
     $row = Wait-For {
         $filter = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::DataItem)
         $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $filter)
-    } 'Offene Meldung'
+    } 'Meldung im Stapel'
     $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    Press 'Quittieren'
-    $null = Wait-For { Find-Control $window 'Offene Meldungen: 0' ([Windows.Automation.ControlType]::Text) } 'Quittierung'
-    Click-Tab 'Ereignisjournal'
-    Click-Tab 'Verwaltung'
+}
+
+$testPassword = [Guid]::NewGuid().ToString()
+try {
+    Open-Station
+    Edit-Value 'Kennwort' $testPassword
+    $setup = Find-Control $window 'Konto einrichten' ([Windows.Automation.ControlType]::Group)
+    $setup.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Edit-Value ('Kennwort best' + [char]0xE4 + 'tigen') $testPassword
+    Press 'Kennwort festlegen'
+    Wait-Text 'Kennwort eingerichtet. Jetzt anmelden.'
+    Press 'Anmelden'
+    Wait-Text "Angemeldet als $env:USERNAME."
+    Click-Tab 'Objektverwaltung'
+    Edit-Value 'Objektname' 'Pruefwerk'
+    Press 'Kunde anlegen'
+    Wait-Text 'Kunde angelegt: Pruefwerk'
+    Click-Tab 'Operatormodul'
+    $node = Wait-For { Find-Control $window 'Pruefwerk' ([Windows.Automation.ControlType]::TreeItem) } 'Gespeichertes Objekt'
+    $node.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Click-Tab 'Anlagensimulator'
+    Press ('Meldung ausl' + [char]0xF6 + 'sen')
+    Wait-Text 'Offen: 1'
+    Click-Tab 'Operatormodul'
+    Select-Alarm
+    Press ('Bearbeitung ' + [char]0xFC + 'bernehmen')
+    Wait-Text 'In Bearbeitung: 1'
     Close-Station
-    Write-Output 'Windows-Smoke bestanden: Anmeldung, Objekt, Simulation, Wiederanlauf, Quittierung, Verwaltung.'
+    Open-Station
+    Wait-Text 'In Bearbeitung: 1'
+    Edit-Value 'Kennwort' $testPassword
+    Press 'Anmelden'
+    Wait-Text "Angemeldet als $env:USERNAME."
+    Select-Alarm
+    Edit-Value 'Notiz' 'Pruefung abgeschlossen'
+    Press ('Abschlie' + [char]0xDF + 'en')
+    Wait-Text 'In Bearbeitung: 0'
+    Click-Tab 'Ereignisjournal'
+    Close-Station
+    Write-Output 'Windows-Smoke bestanden: Einrichtung, Anmeldung, Alarmuebernahme, Wiederanlauf, Abschluss.'
 } finally {
     if ($proc -and -not $proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
     if (Test-Path $logDir) {

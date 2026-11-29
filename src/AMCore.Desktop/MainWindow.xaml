@@ -18,6 +18,9 @@
     </StackPanel>
    </DockPanel>
   </Border>
+  <Expander DockPanel.Dock="Top" Header="Konto einrichten" AutomationProperties.Name="Konto einrichten" Margin="14,2">
+   <StackPanel Orientation="Horizontal" Margin="6"><TextBlock VerticalAlignment="Center" Text="Konto und Kennwort oben eingeben. Kennwort bestätigen:"/><PasswordBox x:Name="ConfirmationInput" Width="160" Margin="8,0" PasswordChanged="OnConfirmationChanged" AutomationProperties.Name="Kennwort bestätigen"/><Button Content="Kennwort festlegen" Command="{Binding SetupAccountCommand}"/></StackPanel>
+  </Expander>
   <Border DockPanel.Dock="Bottom" Padding="16,8" Background="#151C23" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
    <DockPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

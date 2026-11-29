@@ -6,17 +6,19 @@ public interface IStation
 {
     void Initialize();
     IReadOnlyList<Asset> Assets();
-    Asset Add(long? parentId, string name);
-    void Rename(long id, string name);
+    Asset Add(Session admin, long? parentId, string name);
+    void Rename(Session admin, long id, string name);
     StructurePlan PreviewStructure(IReadOnlyList<StructureNode> nodes);
-    StructurePlan ImportStructure(IReadOnlyList<StructureNode> nodes);
+    StructurePlan ImportStructure(Session admin, IReadOnlyList<StructureNode> nodes);
     long Receive(SimulatedSignal signal);
-    bool Acknowledge(long id, string actor);
+    (int Open, int Active, int Emergency) Counts();
     IReadOnlyList<Alarm> Alarms(bool openOnly, long? beforeId = null, int count = 100);
     int OpenCount();
     IReadOnlyList<JournalEntry> Journal(long? beforeId = null, int count = 100);
 
     // Sitzung und Rollen. Ohne Admin wird beim ersten Start ein lokaler Administrator für das Windows-Konto angelegt.
+    void SetInitialPassword(string account, string password, string confirmation);
+    void SignOut(Session session);
     Session SignIn(string account, string? password);
     bool HasUsers();
     IReadOnlyList<Session> Users();

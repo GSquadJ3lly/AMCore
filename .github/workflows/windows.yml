@@ -1,7 +1,7 @@
 name: Windows
 on:
   push:
-    branches: [main, develop, 'feature/**']
+    branches: [main, develop, codex, 'feature/**']
     tags: ['v*']
   pull_request:
     branches: [main, develop]
@@ -54,6 +54,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag gehört zu einem stabilen main-Stand
+        run: git merge-base --is-ancestor HEAD origin/main
       - uses: actions/download-artifact@v4
         with:
           name: AMCore-win-x64
