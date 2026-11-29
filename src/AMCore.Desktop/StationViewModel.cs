@@ -32,6 +32,7 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     [ObservableProperty] private Area? selectedArea;
     [ObservableProperty] private AreaAssignment? selectedAreaAssignment;
     [ObservableProperty] private Alarm? selectedAlarm;
+    [ObservableProperty] private IReadOnlyList<JournalEntry> selectedAlarmJournal = [];
     [ObservableProperty] private string inputName = "";
     [ObservableProperty] private string areaName = "";
     [ObservableProperty] private SignalKind signalKind = SignalKind.Brand;
@@ -46,6 +47,13 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     public SignalKind[] Kinds { get; } = Enum.GetValues<SignalKind>();
     public string Source => SelectedNode?.Asset.Name ?? "Objekt im Anlagenbaum auswählen";
     public string ChildLabel => Hierarchy.ChildOf(SelectedNode?.Asset.Kind)?.ToString() ?? "Keine Unterebene";
+    public string AlarmSelection => SelectedAlarm is null ? "Keine Meldung ausgewählt" : $"Meldung #{SelectedAlarm.Id}";
+    public string AlarmObjectPath => SelectedAlarm?.SourcePath ?? "—";
+    public string AlarmKind => SelectedAlarm?.Kind.ToString() ?? "—";
+    public string AlarmPriority => SelectedAlarm?.Priority.ToString() ?? "—";
+    public string AlarmReceived => SelectedAlarm?.LocalTime.ToString("dd.MM.yyyy HH:mm:ss") ?? "—";
+    public string AlarmStatus => SelectedAlarm?.Status ?? "—";
+    public IReadOnlyList<string> ActionRecommendations => MeasuresFor(SelectedAlarm?.Kind);
 
     partial void OnSelectedNodeChanged(TreeItem? value)
     {
@@ -79,7 +87,18 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
         AddChildCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
     }
-    partial void OnSelectedAlarmChanged(Alarm? value) => AcknowledgeCommand.NotifyCanExecuteChanged();
+    partial void OnSelectedAlarmChanged(Alarm? value)
+    {
+        AcknowledgeCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(AlarmSelection));
+        OnPropertyChanged(nameof(AlarmObjectPath));
+        OnPropertyChanged(nameof(AlarmKind));
+        OnPropertyChanged(nameof(AlarmPriority));
+        OnPropertyChanged(nameof(AlarmReceived));
+        OnPropertyChanged(nameof(AlarmStatus));
+        OnPropertyChanged(nameof(ActionRecommendations));
+        SelectedAlarmJournal = value is null ? [] : Journal.Where(x => x.AlarmId == value.Id).Take(50).ToList();
+    }
 
     public async Task LoadAsync(long? focusId = null)
     {
@@ -137,6 +156,7 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     {
         var result = await Task.Run(() => (station.Alarms(true), station.Alarms(false), station.Journal(), station.OpenCount()));
         (Open, History, Journal, OpenCount) = result;
+        SelectedAlarmJournal = SelectedAlarm is null ? [] : Journal.Where(x => x.AlarmId == SelectedAlarm.Id).Take(50).ToList();
     }
 
     private async Task Execute(Func<Task> work)
@@ -403,5 +423,48 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
             count = page.Count;
         }
         Status = count == 0 ? "Keine weiteren Einträge." : $"{count} weitere Einträge geladen.";
+        if (SelectedAlarm is not null)
+            SelectedAlarmJournal = Journal.Where(x => x.AlarmId == SelectedAlarm.Id).Take(50).ToList();
     });
+
+    private static IReadOnlyList<string> MeasuresFor(SignalKind? kind) => kind switch
+    {
+        SignalKind.Brand =>
+        [
+            "Pflicht: Objektinformation prüfen und Rückruf auslösen",
+            "Pflicht: Feuerwehr/Intervention nach Maßnahmenplan informieren",
+            "Optional: Benachrichtigung an Bereitschaft senden"
+        ],
+        SignalKind.Einbruch =>
+        [
+            "Pflicht: Verifikation laut Maßnahmenplan durchführen",
+            "Pflicht: Interventionskraft disponieren",
+            "Optional: Polizei nach Kundenfreigabe alarmieren"
+        ],
+        SignalKind.Überfall =>
+        [
+            "Pflicht: Sofortalarm gemäß Überfallplan starten",
+            "Pflicht: Polizei ohne Verzögerung verständigen",
+            "Pflicht: Lückenlose Protokollierung fortführen"
+        ],
+        SignalKind.Technik =>
+        [
+            "Pflicht: Störungsursache im Objektkontext prüfen",
+            "Optional: Technischen Dienst benachrichtigen",
+            "Optional: Wiedervorlage setzen"
+        ],
+        SignalKind.Störung =>
+        [
+            "Pflicht: Priorität und Auswirkung bewerten",
+            "Optional: Kundenkontakt herstellen",
+            "Optional: Maßnahme mit Kommentar abschließen"
+        ],
+        SignalKind.Sabotage =>
+        [
+            "Pflicht: Eskalation gemäß Sabotageplan einleiten",
+            "Pflicht: Intervention veranlassen",
+            "Pflicht: Alle Schritte im Protokoll dokumentieren"
+        ],
+        _ => ["Bitte Meldung auswählen, um Maßnahmen zu sehen."]
+    };
 }

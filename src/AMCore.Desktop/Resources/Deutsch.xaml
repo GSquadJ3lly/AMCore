@@ -1,10 +1,10 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="clr-namespace:System;assembly=System.Runtime">
  <s:String x:Key="Work">Arbeitsplatz</s:String>
  <s:String x:Key="Tree">Anlagenbaum</s:String>
- <s:String x:Key="Desk">Meldungseingang</s:String>
- <s:String x:Key="History">Alarmhistorie</s:String>
+ <s:String x:Key="Desk">Operatormodul</s:String>
+ <s:String x:Key="History">Meldungshistorie</s:String>
  <s:String x:Key="Journal">Ereignisjournal</s:String>
- <s:String x:Key="Objects">Objektverwaltung</s:String>
+ <s:String x:Key="Objects">Stammdaten</s:String>
  <s:String x:Key="Simulator">Anlagensimulator</s:String>
  <s:String x:Key="Ack">_Quittieren</s:String>
  <s:String x:Key="More">Weitere laden</s:String>
