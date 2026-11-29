@@ -11,6 +11,7 @@ Die Windows-Pipeline stellt nach erfolgreich abgeschlossenem Bedienungstest das 
 3. Eine Quelle im Baum auswählen. Unter **Anlagensimulator** eine Meldungsart wählen und **Meldung auslösen** drücken.
 4. Im **Meldungseingang** die Zeile auswählen und **Quittieren** drücken. **Alarmhistorie** zeigt den Eingang mit aktuellem Bearbeitungsstand. **Ereignisjournal** enthält Eingang und Quittierung als getrennte Einträge.
 5. Nach dem Schließen und erneuten Starten stehen dieselben Daten bereit. F5 lädt den aktuellen Meldungsbestand. **Weitere laden** liest die nächste Seite ein.
+6. Unter **Struktur-Austausch** die Objektstruktur als JSON-Datei exportieren. Eine Strukturdatei zuerst mit **Datei prüfen** laden. Der Prüfbericht nennt neue und vorhandene Objekte oder alle Fehler. **Import übernehmen** legt danach nur die fehlenden Objekte in einer Transaktion an.
 
 Betriebsdaten liegen unter `%LOCALAPPDATA%\AMCore`, das Betriebsprotokoll unter `logs\`. Für einen isolierten Test kann `AMCORE_DATA_DIR` auf ein separates lokales Verzeichnis zeigen. Installations- und Datenverzeichnis sind voneinander getrennt.
 

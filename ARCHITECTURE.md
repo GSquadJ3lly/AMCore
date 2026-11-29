@@ -26,6 +26,10 @@ Die Datenbank speichert alle angenommenen Meldungen. Eine transportseitige Einga
 
 Offene Alarme sind nach Priorität und innerhalb gleicher Priorität nach absteigender ID sortiert. Historie und Journal verwenden die Einfügereihenfolge. Cursorabfragen laden jeweils bis zu 100 weitere Datensätze. F5 kehrt zum aktuellen Kopf der Liste zurück. Die erste Version ist für einen einzelnen Arbeitsplatz ausgelegt.
 
+## Strukturaustausch
+
+Das Format `amcore-structure` (Version 1) ist ein verschachtelter Baum aus `kind`, `name` und optionalen `children`. Der Typ muss zur Tiefe passen, Namen werden wie in der Datenbank geprüft (Trimmen, 1 bis 100 druckbare Zeichen, ASCII-NOCASE eindeutig je Ebene), unbekannte Felder werden abgelehnt. Parser und Abgleichlogik (`StructureFile`, `StructurePlanner`) liegen in Application und kennen weder WPF noch EF Core. Die Vorschau berechnet den Plan gegen den aktuellen Bestand ohne Schreibzugriff. `ImportStructure` berechnet den Plan erneut innerhalb der Schreibtransaktion und legt je Ebene alle fehlenden Objekte an. Vorhandene Objekte behalten ihre ID. Dadurch bleiben Quellpfade und Verknüpfungen zu Alarmen und Journal unberührt. Ein Fehler verwirft die gesamte Übernahme. Die Oberfläche zeigt ihn an.
+
 ## Lieferweg
 
 Windows-CI stellt gesperrte Paketversionen wieder her, baut die Lösung, testet die Kernlogik und installiert die eigenständige EXE mit dem neu erzeugten Installer. Ein separater UI-Automation-Test bedient diese Installation und prüft den Prozessneustart. Nur der Tag-Job verfügt über Schreibrechte für Releases.
