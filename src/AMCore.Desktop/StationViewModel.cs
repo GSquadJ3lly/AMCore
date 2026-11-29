@@ -1,3 +1,4 @@
+using System.IO;
 using AMCore.Application;
 using AMCore.Domain;
 using AMCore.Simulator;
@@ -21,15 +22,26 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     [ObservableProperty] private IReadOnlyList<Alarm> open = [];
     [ObservableProperty] private IReadOnlyList<Alarm> history = [];
     [ObservableProperty] private IReadOnlyList<JournalEntry> journal = [];
+    [ObservableProperty] private IReadOnlyList<Asset> archiveRoots = [];
+    [ObservableProperty] private IReadOnlyList<Asset> moveTargets = [];
+    [ObservableProperty] private IReadOnlyList<Area> areas = [];
+    [ObservableProperty] private IReadOnlyList<AreaAssignment> areaAssignments = [];
     [ObservableProperty] private TreeItem? selectedNode;
+    [ObservableProperty] private Asset? selectedMoveTarget;
+    [ObservableProperty] private Asset? selectedArchiveRoot;
+    [ObservableProperty] private Area? selectedArea;
+    [ObservableProperty] private AreaAssignment? selectedAreaAssignment;
     [ObservableProperty] private Alarm? selectedAlarm;
     [ObservableProperty] private string inputName = "";
+    [ObservableProperty] private string areaName = "";
     [ObservableProperty] private SignalKind signalKind = SignalKind.Brand;
     [ObservableProperty] private int openCount;
     [ObservableProperty] private string status = "Bereit";
     [ObservableProperty] private string importSummary = "Noch keine Strukturdatei geprüft.";
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ApplyImportCommand))] private IReadOnlyList<StructureNode>? pendingImport;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Available))] private bool busy;
+    private IReadOnlyList<Asset> currentAssets = [];
+    private IReadOnlyList<AreaAssignment> currentAreaAssignments = [];
     public bool Available => !Busy;
     public SignalKind[] Kinds { get; } = Enum.GetValues<SignalKind>();
     public string Source => SelectedNode?.Asset.Name ?? "Objekt im Anlagenbaum auswählen";
@@ -42,6 +54,24 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
         AddChildCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
         SimulateCommand.NotifyCanExecuteChanged();
+        ArchiveCommand.NotifyCanExecuteChanged();
+        AssignAreaCommand.NotifyCanExecuteChanged();
+        UpdateMoveTargets();
+    }
+    partial void OnSelectedMoveTargetChanged(Asset? value) => MoveCommand.NotifyCanExecuteChanged();
+    partial void OnSelectedArchiveRootChanged(Asset? value) => RestoreCommand.NotifyCanExecuteChanged();
+    partial void OnSelectedAreaChanged(Area? value)
+    {
+        UpdateAreaView();
+        RenameAreaCommand.NotifyCanExecuteChanged();
+        DeleteAreaCommand.NotifyCanExecuteChanged();
+        AssignAreaCommand.NotifyCanExecuteChanged();
+    }
+    partial void OnSelectedAreaAssignmentChanged(AreaAssignment? value) => UnassignAreaCommand.NotifyCanExecuteChanged();
+    partial void OnAreaNameChanged(string value)
+    {
+        CreateAreaCommand.NotifyCanExecuteChanged();
+        RenameAreaCommand.NotifyCanExecuteChanged();
     }
     partial void OnInputNameChanged(string value)
     {
@@ -53,11 +83,18 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
 
     public async Task LoadAsync(long? focusId = null)
     {
-        var assets = await Task.Run(station.Assets);
+        var allAssets = await Task.Run(() => station.Assets(includeArchived: true));
+        currentAssets = allAssets.Where(x => !x.IsArchived).ToList();
+        var byId = allAssets.ToDictionary(x => x.Id);
+        ArchiveRoots = allAssets.Where(x => x.ArchiveRootId == x.Id &&
+            (x.ParentId is not long parentId || byId[parentId].ArchiveRootId is null)).ToList();
+        SelectedArchiveRoot = null;
+        var assets = currentAssets;
         var nodes = assets.ToDictionary(x => x.Id, x => new TreeItem(x));
         foreach (var item in nodes.Values)
             if (item.Asset.ParentId is long parent) nodes[parent].Children.Add(item);
-        if (focusId is long id && nodes.TryGetValue(id, out var focus))
+        TreeItem? focus = null;
+        if (focusId is long id && nodes.TryGetValue(id, out focus))
         {
             focus.Selected = true;
             var ancestor = focus.Asset.ParentId;
@@ -67,9 +104,33 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
                 ancestor = nodes[parentId].Asset.ParentId;
             }
         }
-        SelectedNode = null;
         Roots = nodes.Values.Where(x => x.Asset.ParentId == null).ToList();
+        SelectedNode = focus;
+        UpdateMoveTargets();
+        await LoadAreas();
         await ReadEvents();
+    }
+
+    private async Task LoadAreas(long? selectedAreaId = null)
+    {
+        var result = await Task.Run(() => (station.Areas(), station.AreaAssignments()));
+        Areas = result.Item1;
+        currentAreaAssignments = result.Item2;
+        var keepId = selectedAreaId ?? SelectedArea?.Id;
+        SelectedArea = keepId is long id ? Areas.FirstOrDefault(x => x.Id == id) : null;
+        UpdateAreaView();
+    }
+
+    private void UpdateAreaView()
+    {
+        AreaAssignments = SelectedArea is null
+            ? currentAreaAssignments
+            : currentAreaAssignments.Where(x => x.AreaId == SelectedArea.Id).ToList();
+        if (SelectedAreaAssignment is not null &&
+            AreaAssignments.All(x => x.AssetId != SelectedAreaAssignment.AssetId || x.AreaId != SelectedAreaAssignment.AreaId))
+            SelectedAreaAssignment = null;
+        UnassignAreaCommand.NotifyCanExecuteChanged();
+        AssignAreaCommand.NotifyCanExecuteChanged();
     }
 
     private async Task ReadEvents()
@@ -96,6 +157,41 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     private bool CanAddChild() => CanRename() && Hierarchy.ChildOf(SelectedNode!.Asset.Kind) != null;
     private bool HasSource() => SelectedNode != null;
     private bool HasAlarm() => SelectedAlarm != null;
+    private bool CanMove() => SelectedNode != null && SelectedNode.Asset.Kind != NodeKind.Kunde && SelectedMoveTarget != null;
+    private bool CanArchive() => SelectedNode != null;
+    private bool CanRestore() => SelectedArchiveRoot != null;
+    private bool HasAreaName() => !string.IsNullOrWhiteSpace(AreaName);
+    private bool CanRenameArea() => SelectedArea != null && HasAreaName();
+    private bool CanDeleteArea() => SelectedArea != null;
+    private bool CanAssignArea() => SelectedNode != null && SelectedArea != null &&
+        currentAreaAssignments.All(x => x.AssetId != SelectedNode.Asset.Id || x.AreaId != SelectedArea.Id);
+    private bool CanUnassignArea() => SelectedAreaAssignment != null;
+
+    private void UpdateMoveTargets()
+    {
+        if (SelectedNode is null)
+        {
+            MoveTargets = [];
+            SelectedMoveTarget = null;
+            MoveCommand.NotifyCanExecuteChanged();
+            return;
+        }
+        var excluded = new HashSet<long> { SelectedNode.Asset.Id };
+        var children = currentAssets.ToLookup(x => x.ParentId);
+        var pending = new Stack<long>();
+        pending.Push(SelectedNode.Asset.Id);
+        while (pending.TryPop(out var id))
+            foreach (var child in children[id])
+            {
+                excluded.Add(child.Id);
+                pending.Push(child.Id);
+            }
+        MoveTargets = currentAssets.Where(x => !excluded.Contains(x.Id) &&
+            x.Id != SelectedNode.Asset.ParentId && Hierarchy.ChildOf(x.Kind) == SelectedNode.Asset.Kind).ToList();
+        if (SelectedMoveTarget is not null && MoveTargets.All(x => x.Id != SelectedMoveTarget.Id))
+            SelectedMoveTarget = null;
+        MoveCommand.NotifyCanExecuteChanged();
+    }
 
     [RelayCommand(CanExecute = nameof(HasName))]
     private Task AddRoot() => Add(null);
@@ -119,6 +215,82 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
         InputName = "";
         await LoadAsync(id);
         Status = "Name gespeichert.";
+    });
+
+    [RelayCommand(CanExecute = nameof(CanMove))]
+    private Task Move() => Execute(async () =>
+    {
+        var asset = SelectedNode!.Asset;
+        var target = SelectedMoveTarget!;
+        await Task.Run(() => station.Move(asset.Id, target.Id, Environment.UserName));
+        await LoadAsync(asset.Id);
+        Status = $"{asset.Kind} verschoben nach {target.Name}.";
+    });
+
+    [RelayCommand(CanExecute = nameof(CanArchive))]
+    private Task Archive() => Execute(async () =>
+    {
+        var asset = SelectedNode!.Asset;
+        await Task.Run(() => station.Archive(asset.Id, Environment.UserName));
+        await LoadAsync(asset.ParentId);
+        Status = $"{asset.Kind} archiviert: {asset.Name}";
+    });
+
+    [RelayCommand(CanExecute = nameof(CanRestore))]
+    private Task Restore() => Execute(async () =>
+    {
+        var asset = SelectedArchiveRoot!;
+        await Task.Run(() => station.Restore(asset.Id, Environment.UserName));
+        SelectedArchiveRoot = null;
+        await LoadAsync(asset.Id);
+        Status = $"{asset.Kind} wiederhergestellt: {asset.Name}";
+    });
+
+    [RelayCommand(CanExecute = nameof(HasAreaName))]
+    private Task CreateArea() => Execute(async () =>
+    {
+        var created = await Task.Run(() => station.CreateArea(AreaName, Environment.UserName));
+        AreaName = "";
+        await LoadAreas(created.Id);
+        Status = $"Bereich angelegt: {created.Name}";
+    });
+
+    [RelayCommand(CanExecute = nameof(CanRenameArea))]
+    private Task RenameArea() => Execute(async () =>
+    {
+        var area = SelectedArea!;
+        await Task.Run(() => station.RenameArea(area.Id, AreaName, Environment.UserName));
+        AreaName = "";
+        await LoadAreas(area.Id);
+        Status = $"Bereich umbenannt: {SelectedArea!.Name}";
+    });
+
+    [RelayCommand(CanExecute = nameof(CanDeleteArea))]
+    private Task DeleteArea() => Execute(async () =>
+    {
+        var area = SelectedArea!;
+        await Task.Run(() => station.DeleteArea(area.Id, Environment.UserName));
+        await LoadAreas();
+        Status = $"Bereich gelöscht: {area.Name}";
+    });
+
+    [RelayCommand(CanExecute = nameof(CanAssignArea))]
+    private Task AssignArea() => Execute(async () =>
+    {
+        var asset = SelectedNode!.Asset;
+        var area = SelectedArea!;
+        await Task.Run(() => station.AssignArea(asset.Id, area.Id, Environment.UserName));
+        await LoadAreas(area.Id);
+        Status = $"Bereich {area.Name} dem Objekt {asset.Name} zugeordnet.";
+    });
+
+    [RelayCommand(CanExecute = nameof(CanUnassignArea))]
+    private Task UnassignArea() => Execute(async () =>
+    {
+        var assignment = SelectedAreaAssignment!;
+        await Task.Run(() => station.UnassignArea(assignment.AssetId, assignment.AreaId, Environment.UserName));
+        await LoadAreas(assignment.AreaId);
+        Status = $"Bereichszuordnung entfernt: {assignment.AssetPath}";
     });
 
     [RelayCommand(CanExecute = nameof(HasSource))]
@@ -149,7 +321,7 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
         var (json, count) = await Task.Run(() =>
         {
             var assets = station.Assets();
-            return (StructureFile.Serialize(assets), assets.Count);
+            return (StructureFile.Serialize(assets, station.AreaAssignments()), assets.Count);
         });
         var temp = path + ".tmp";
         try
@@ -171,16 +343,18 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
             var text = await File.ReadAllTextAsync(path);
             var nodes = await Task.Run(() => StructureFile.Parse(text));
             var plan = await Task.Run(() => station.PreviewStructure(nodes));
+            var areaCount = CountAreaAssignments(nodes);
             var lines = new List<string>
             {
                 $"{plan.AdditionCount} neue Objekte, {plan.ExistingCount} bereits vorhanden (bleiben unverändert)."
             };
+            if (areaCount > 0) lines.Add($"{areaCount} Bereichszuordnungen werden additiv abgeglichen.");
             lines.AddRange(plan.AddedPaths.Take(15).Select(x => "+ " + x));
             if (plan.AdditionCount > 15) lines.Add($"… und {plan.AdditionCount - 15} weitere.");
             ImportSummary = string.Join(Environment.NewLine, lines);
-            if (plan.AdditionCount > 0) PendingImport = nodes;
-            Status = plan.AdditionCount > 0
-                ? $"Prüfung erfolgreich: {plan.AdditionCount} neue Objekte bereit zur Übernahme."
+            if (plan.AdditionCount > 0 || areaCount > 0) PendingImport = nodes;
+            Status = plan.AdditionCount > 0 || areaCount > 0
+                ? $"Prüfung erfolgreich: {plan.AdditionCount} neue Objekte und Bereichszuordnungen bereit zur Übernahme."
                 : "Prüfung erfolgreich: Es gibt nichts zu übernehmen.";
         }
         catch (StructureFormatException e)
@@ -197,12 +371,16 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
         var nodes = PendingImport!;
         var plan = await Task.Run(() => station.ImportStructure(nodes));
         var added = plan.AdditionCount;
+        var areaCount = CountAreaAssignments(nodes);
         PendingImport = null;
         Log.Information("Struktur importiert: {Added} neue Objekte durch {Operator}", added, Environment.UserName);
-        ImportSummary = $"Übernommen: {added} neue Objekte angelegt. Vorhandene Objekte blieben unverändert.";
+        ImportSummary = $"Abgeglichen: {added} neue Objekte; {areaCount} Bereichszuordnungen additiv geprüft. Vorhandene Beziehungen blieben erhalten.";
         await LoadAsync();
-        Status = $"Strukturimport abgeschlossen: {added} neue Objekte.";
+        Status = $"Strukturimport abgeschlossen: {added} neue Objekte und {areaCount} Bereichszuordnungen geprüft.";
     });
+
+    private static int CountAreaAssignments(IEnumerable<StructureNode> nodes) =>
+        nodes.Sum(node => node.Areas.Count + CountAreaAssignments(node.Children));
 
     [RelayCommand]
     private Task More(string view) => Execute(async () =>

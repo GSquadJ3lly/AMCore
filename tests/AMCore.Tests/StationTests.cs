@@ -131,6 +131,202 @@ public sealed class StationTests : IDisposable
         Assert.Equal(2, station.Journal(first.Id).Count);
     }
 
+    [Fact]
+    public void MovingPreservesAlarmSourceAndRecordsBothPaths()
+    {
+        var station = Open();
+        var nord = station.Add(null, "Nord");
+        var nordWerk = station.Add(nord.Id, "Werk");
+        var halle = station.Add(nordWerk.Id, "Halle");
+        var sued = station.Add(null, "Süd");
+        var suedWerk = station.Add(sued.Id, "Lager");
+        var alarmId = station.Receive(new PanelSimulator(clock).Emit(halle.Id, SignalKind.Brand));
+
+        station.Move(nordWerk.Id, sued.Id, "Operator");
+
+        Assert.Equal(sued.Id, Assert.Single(station.Assets(), x => x.Id == nordWerk.Id).ParentId);
+        Assert.Equal("Nord / Werk / Halle", Assert.Single(Open().Alarms(false)).SourcePath);
+        var audit = Assert.Single(Open().Journal(), x => x.Action == "Objekt verschoben");
+        Assert.Null(audit.AlarmId);
+        Assert.Equal(nordWerk.Id, audit.AssetId);
+        Assert.Contains("Von: Nord / Werk → Nach: Süd / Werk", audit.Details);
+        Assert.Equal(alarmId, Assert.Single(Open().Alarms(false)).Id);
+        Assert.Equal(suedWerk.Id, station.Assets().Single(x => x.Name == "Lager" && x.ParentId == sued.Id).Id);
+    }
+
+    [Fact]
+    public void MoveRejectsNameConflictWithoutChangingTheTree()
+    {
+        var station = Open();
+        var nord = station.Add(null, "Nord");
+        var sued = station.Add(null, "Süd");
+        var existing = station.Add(nord.Id, "Werk");
+        var candidate = station.Add(sued.Id, "Werk");
+
+        Assert.Throws<InvalidOperationException>(() => station.Move(candidate.Id, nord.Id, "Operator"));
+
+        Assert.Equal(sued.Id, station.Assets().Single(x => x.Id == candidate.Id).ParentId);
+        Assert.Empty(station.Journal());
+        Assert.Equal(existing.Id, station.Assets().Single(x => x.ParentId == nord.Id).Id);
+    }
+
+    [Fact]
+    public void FailedStructureJournalWriteRollsBackMoveAndArchive()
+    {
+        var station = Open();
+        var nord = station.Add(null, "Nord");
+        var sued = station.Add(null, "Süd");
+        var werk = station.Add(nord.Id, "Werk");
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FileName }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "CREATE TRIGGER FailAssetJournal BEFORE INSERT ON Journal WHEN NEW.AssetId IS NOT NULL BEGIN SELECT RAISE(ABORT,'test asset journal unavailable'); END;";
+        command.ExecuteNonQuery();
+
+        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.Move(werk.Id, sued.Id, "Operator"));
+        Assert.Equal(nord.Id, station.Assets().Single(x => x.Id == werk.Id).ParentId);
+        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.Archive(werk.Id, "Operator"));
+        Assert.DoesNotContain(station.Assets(includeArchived: true), x => x.IsArchived);
+        Assert.Empty(station.Journal());
+    }
+
+    [Fact]
+    public void ArchiveAndRestoreKeepHistoryAndBlockOperationsWhileArchived()
+    {
+        var station = Open();
+        var nord = station.Add(null, "Nord");
+        var werk = station.Add(nord.Id, "Werk");
+        var halle = station.Add(werk.Id, "Halle");
+        var signal = new PanelSimulator(clock).Emit(halle.Id, SignalKind.Brand);
+        var alarmId = station.Receive(signal);
+
+        station.Archive(werk.Id, "Operator");
+
+        Assert.Single(station.Assets());
+        Assert.Equal(2, station.Assets(includeArchived: true).Count(x => x.IsArchived));
+        Assert.Throws<InvalidOperationException>(() => station.Add(werk.Id, "Neues Gebäude"));
+        Assert.Throws<InvalidOperationException>(() => station.Receive(new PanelSimulator(clock).Emit(halle.Id, SignalKind.Störung)));
+        Assert.Contains(station.Journal(), x => x.Action == "Objekt archiviert" && x.AssetId == werk.Id);
+
+        station.Restore(werk.Id, "Operator");
+
+        Assert.Equal(3, station.Assets().Count);
+        Assert.DoesNotContain(station.Assets(includeArchived: true), x => x.IsArchived);
+        Assert.Equal(alarmId, Assert.Single(station.Alarms(false)).Id);
+        Assert.Equal("Nord / Werk / Halle", Assert.Single(station.Alarms(false)).SourcePath);
+        Assert.Contains(station.Journal(), x => x.Action == "Objekt wiederhergestellt" && x.AssetId == werk.Id);
+    }
+
+    [Fact]
+    public void RestoringAnOuterArchiveKeepsPreviouslyArchivedNestedGroupsArchived()
+    {
+        var station = Open();
+        var nord = station.Add(null, "Nord");
+        var werk = station.Add(nord.Id, "Werk");
+        var halle = station.Add(werk.Id, "Halle");
+
+        station.Archive(halle.Id, "Operator");
+        station.Archive(nord.Id, "Operator");
+        Assert.Throws<InvalidOperationException>(() => station.Restore(halle.Id, "Operator"));
+        station.Restore(nord.Id, "Operator");
+
+        Assert.Equal(2, station.Assets().Count);
+        Assert.Equal(halle.Id, Assert.Single(station.Assets(includeArchived: true), x => x.IsArchived).Id);
+
+        station.Restore(halle.Id, "Operator");
+
+        Assert.Equal(3, station.Assets().Count);
+    }
+
+    [Fact]
+    public void AreasSupportManyToManyAssignmentsAndJournalChanges()
+    {
+        var station = Open();
+        var first = station.Add(null, "Nord");
+        var second = station.Add(null, "Süd");
+        var area = station.CreateArea(" Feuerwehr ", "Operator");
+
+        Assert.Equal("Feuerwehr", area.Name);
+        Assert.Throws<InvalidOperationException>(() => station.CreateArea("feuerwehr", "Operator"));
+        station.AssignArea(first.Id, area.Id, "Operator");
+        station.AssignArea(second.Id, area.Id, "Operator");
+        station.AssignArea(first.Id, area.Id, "Operator");
+
+        Assert.Equal(2, station.AreaAssignments(areaId: area.Id).Count);
+        Assert.Contains(station.AreaAssignments(assetId: first.Id), assignment => assignment.AreaName == area.Name);
+        Assert.Equal(2, station.Journal().Count(entry => entry.Action == "Bereichszuordnung hinzugefügt"));
+
+        station.RenameArea(area.Id, "Branddienst", "Operator");
+        Assert.Equal("Branddienst", Assert.Single(station.Areas()).Name);
+        station.UnassignArea(first.Id, area.Id, "Operator");
+        Assert.Single(station.AreaAssignments(areaId: area.Id));
+        station.DeleteArea(area.Id, "Operator");
+        Assert.Empty(station.Areas());
+        Assert.Empty(station.AreaAssignments());
+        Assert.Contains(station.Journal(), entry => entry.Action == "Bereich umbenannt");
+        Assert.Contains(station.Journal(), entry => entry.Action == "Bereich gelöscht");
+    }
+
+    [Fact]
+    public void AreaAssignmentRejectsArchivedAssetsAndRollsBackWhenJournalFails()
+    {
+        var station = Open();
+        var asset = station.Add(null, "Nord");
+        var area = station.CreateArea("Feuerwehr", "Operator");
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FileName }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "CREATE TRIGGER FailAreaJournal BEFORE INSERT ON Journal WHEN NEW.Action = 'Bereichszuordnung hinzugefügt' BEGIN SELECT RAISE(ABORT,'test area journal unavailable'); END;";
+        command.ExecuteNonQuery();
+
+        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.AssignArea(asset.Id, area.Id, "Operator"));
+        Assert.Empty(station.AreaAssignments());
+        command.CommandText = "DROP TRIGGER FailAreaJournal";
+        command.ExecuteNonQuery();
+        station.AssignArea(asset.Id, area.Id, "Operator");
+        station.Archive(asset.Id, "Operator");
+        Assert.Throws<InvalidOperationException>(() => station.AssignArea(asset.Id, area.Id, "Operator"));
+        station.Restore(asset.Id, "Operator");
+        Assert.Single(station.AreaAssignments());
+    }
+
+    [Fact]
+    public void MigrationPreservesExistingAssetsAlarmsAndJournal()
+    {
+        var path = Path.Combine(folder, "legacy.db");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE "__EFMigrationsHistory" ("MigrationId" TEXT NOT NULL CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY, "ProductVersion" TEXT NOT NULL);
+                INSERT INTO "__EFMigrationsHistory" VALUES ('20261129000100_Station', '10.0.15');
+                CREATE TABLE Assets (Id INTEGER PRIMARY KEY, ParentId INTEGER REFERENCES Assets(Id), Kind INTEGER NOT NULL CHECK(Kind BETWEEN 0 AND 6), Name TEXT NOT NULL CHECK(length(Name) BETWEEN 1 AND 100));
+                CREATE UNIQUE INDEX AssetName ON Assets(ifnull(ParentId, 0), Name COLLATE NOCASE);
+                CREATE TABLE Alarms (Id INTEGER PRIMARY KEY, DeliveryId TEXT NOT NULL UNIQUE, AssetId INTEGER NOT NULL REFERENCES Assets(Id), SourcePath TEXT NOT NULL, Kind INTEGER NOT NULL, Priority INTEGER NOT NULL, Occurred INTEGER NOT NULL, Acknowledged INTEGER, Operator TEXT, CHECK ((Acknowledged IS NULL) = (Operator IS NULL)));
+                CREATE INDEX OpenPriority ON Alarms(Priority DESC, Id DESC) WHERE Acknowledged IS NULL;
+                CREATE TABLE Journal (Id INTEGER PRIMARY KEY, AlarmId INTEGER NOT NULL REFERENCES Alarms(Id), Action TEXT NOT NULL, Actor TEXT NOT NULL, Time INTEGER NOT NULL);
+                INSERT INTO Assets VALUES (1, NULL, 0, 'Altbestand');
+                INSERT INTO Alarms VALUES (1, 'a23e4567-e89b-12d3-a456-426614174000', 1, 'Altbestand', 0, 4, 1000, NULL, NULL);
+                INSERT INTO Journal VALUES (1, 1, 'Simulationsmeldung empfangen', 'Simulator', 1000);
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var station = new SqliteStation(path, clock);
+        station.Initialize();
+        station.Initialize();
+
+        Assert.Equal("Altbestand", Assert.Single(station.Assets()).Name);
+        Assert.Equal("Altbestand", Assert.Single(station.Alarms(false)).SourcePath);
+        var journal = Assert.Single(station.Journal());
+        Assert.Equal(1, journal.AlarmId);
+        Assert.Null(journal.AssetId);
+        Assert.Equal("Simulationsmeldung empfangen", journal.Action);
+        station.Move(1, null, "Operator");
+        Assert.Equal("Altbestand", Assert.Single(station.Assets()).Name);
+    }
+
     public void Dispose()
     {
         // Release pooled handles before deleting the temporary database on Windows.
