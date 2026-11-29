@@ -36,15 +36,15 @@ dotnet publish src/AMCore.Desktop -c Release --no-restore -r win-x64 --self-cont
 
 - `main` enthält nur den stabilen, geprüften Stand. Änderungen kommen ausschließlich per Merge Request aus `develop`. Release-Tags `vMAJOR.MINOR.PATCH` werden nur auf `main` gesetzt.
 - `develop` ist der laufende Entwicklungsstand. Feature-Branches (`feature/...`) gehen per Merge Request nach `develop`.
-- Freigabe: Ist `develop` gebaut, getestet und unter Windows geprüft, folgt ein Merge Request `develop` nach `main`. Beide Branches bleiben dauerhaft bestehen und werden nicht nach dem Merge gelöscht.
+- Freigabe: Ist `develop` gebaut, getestet und unter Windows geprüft, folgt ein Merge Request `develop` nach `main`. Einen eigenen Tag auf `develop` für eine Vorabfreigabe erlaubt der Workflow ebenfalls. Beide Branches bleiben dauerhaft bestehen und werden nicht nach dem Merge gelöscht.
 - Direkte Commits auf `main` und `develop` vermeiden. Beide Branches in GitLab als geschützt konfigurieren.
 
 ## Releases
 
-Die Version in `Directory.Build.props` nach Semantic Versioning pflegen und Änderungen im Changelog festhalten. Ein Tag der Form `vMAJOR.MINOR.PATCH` auf dem freigegebenen Commit stößt den Windows-Build an. Bei übereinstimmender Version und erfolgreichem Test erstellt die Pipeline ein GitHub Release mit Einzel-EXE, Inno-Setup-Installer und SHA-256-Prüfsummen. Ein normaler Feature-Build veröffentlicht ausschließlich Actions-Artefakte.
+Die Version in `Directory.Build.props` nach Semantic Versioning pflegen und Änderungen im Changelog festhalten. Ein Tag der Form `vMAJOR.MINOR.PATCH` auf dem freigegebenen Commit stößt den Windows-Build an. Als Release-Notiz dient der Abschnitt dieser Version im [Changelog](CHANGELOG.md). Bei übereinstimmender Version und erfolgreichem Test erstellt die Pipeline ein GitHub Release mit Einzel-EXE, Inno-Setup-Installer und SHA-256-Prüfsummen. Ein normaler Feature-Build veröffentlicht ausschließlich Actions-Artefakte.
 
 ## Updates
 
-Unter **Update** prüft AMCore die GitHub-Releases von `GSquadJ3lly/AMCore`. Ist eine neuere Version vorhanden, lädt **Update installieren** den Installer, vergleicht die SHA-256-Prüfsumme aus `SHA256SUMS` und startet die Installation still. AMCore beendet sich dabei und startet danach neu. Betriebsdaten unter `%LOCALAPPDATA%\AMCore` bleiben erhalten. Voraussetzungen: AMCore wurde einmal mit dem Setup installiert, das Release ist öffentlich lesbar, und die Version in `Directory.Build.props` wurde vor dem Tag erhöht. Eine nicht installierte EXE aktualisiert sich nicht selbst.
+Unter **Update** prüft AMCore die GitHub-Releases von `GSquadJ3lly/AMCore`. Ist eine neuere Version vorhanden, lädt **Update installieren** den Installer, vergleicht die SHA-256-Prüfsumme aus `SHA256SUMS` und startet die Installation still. AMCore beendet sich dabei und startet danach neu. Betriebsdaten unter `%LOCALAPPDATA%\AMCore` bleiben erhalten. Voraussetzungen: AMCore wurde einmal mit dem Setup installiert, das Release ist öffentlich lesbar, und die Version in `Directory.Build.props` wurde vor dem Tag erhöht. Eine nicht installierte EXE aktualisiert sich nicht selbst. Ohne veröffentlichtes Release meldet die Prüfung 404. Die [Releases-Seite](https://github.com/GSquadJ3lly/AMCore/releases) zeigt den Stand.
 
 [Projektstand](PROJECT_STATE.md) · [Architektur](ARCHITECTURE.md) · [Funktionsmatrix](FEATURE_MATRIX.md) · [Integrationen](INTEGRATION_MATRIX.md) · [Betriebsgrenzen](SECURITY.md)

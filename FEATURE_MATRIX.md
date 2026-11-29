@@ -1,6 +1,14 @@
 # Funktionsabgleich
 
-Quellenstand: Der Projektauftrag benennt DLS4000 als primäre und AM/Win als ergänzende Referenz. Im bereitgestellten Material fehlen Handbücher, Versionsstände, Schnittstellenspezifikationen und autorisierte Bedienmitschnitte. Die folgenden Arbeitsabläufe sind Anforderungen und eigene Produktentscheidungen. Für beide Originalprodukte bleibt der Funktionsnachweis je Zeile offen. Ein Geschwindigkeits-, Bedien- oder Funktionsvorsprung gegenüber einem Original wurde bisher nicht gemessen.
+Quellenstand: Der Projektauftrag benennt DLS4000 als primäre und AM/Win als ergänzende Referenz. Seit 2026-11-29 liegen die öffentlichen Herstellerseiten als Quellen vor (siehe unten). Es fehlen weiterhin Handbücher, Versionsstände, Schnittstellenspezifikationen und autorisierte Bedienmitschnitte. Die folgenden Arbeitsabläufe sind Anforderungen und eigene Produktentscheidungen. Der Funktionsnachweis je Zeile bezieht sich auf die Herstellerangabe, nicht auf einen selbst durchgeführten Bedienablauf. Ein Geschwindigkeits-, Bedien- oder Funktionsvorsprung gegenüber einem Original wurde bisher nicht gemessen.
+
+**Belegte Herstellerangaben (abgerufen 2026-11-29):**
+
+- DLS4000 ([atsonline.de](https://www.atsonline.de/de/sicherheitstechnik/gefahrenmanagement/gefahrenmanagement-system-dls4000/), Abschnitt Übersicht): Empfang und Darstellung von Alarm- und Technikmeldungen für NSL, Alarmdienste und Sicherheitsleitzentralen; Protokoll VdS 2465 von verschiedenen Empfangseinrichtungen; weitere Protokolle SIA, ContactID, Telim sowie SMS und E-Mail; VdS-Anerkennung I 115101; Modul Maßnahmenpläne als Produktinfo. Keine Versionsnummer auf der Seite.
+- AM/Win ([insocam.de/produkte](https://www.insocam.de/produkte)): Alarmstapel für zu bearbeitende Alarmfälle; prozessorientierte Maßnahmenpläne; Alarmgenerierung durch zeitliche Überwachung von Scharf-/Unscharf-Status und Routineruf-Intervallen; Anbindung von Schutzobjekt-Kunden, Interventionskräften und Anlagenerrichtern; Videosysteme, Aufzugnotruf und cloudbasierte Empfänger. Keine Versionsnummer auf der Seite.
+- AM/Win Zertifizierung ([insocam.de/news](https://www.insocam.de/news/am-win-nach-vds3534-zertifiziert), 2021-09): VdS 3534, Konformität für NSL und DIN EN 50518 AES; Historie über Vertragsobjekt- und Benutzerdatenänderungen als Konfigurationsvoraussetzung; Zeitsynchronität der Rechnerkomponenten als Systemvoraussetzung.
+
+Daraus folgen für AMCore als nächste eigene Funktionen: Maßnahmenpläne mit versionierten Schritten (Roadmap 3), Alarmstapel statt reiner Liste, zeitliche Überwachung von Scharf-/Unscharf-Status und Routinerufen, Historie über Objekt- und Benutzerdatenänderungen und ein Adaptervertrag für Empfangseinrichtungen. Das sind Anforderungen aus den Quellen, keine Implementierungsaussage und keine Zertifizierung von AMCore.
 
 | Zu untersuchende Originalfunktion | Beschreibung des Arbeitsablaufs | Technische Anforderung | AMCore-Implementierung | Angestrebte Verbesserung (Vergleich offen) | Stand AMCore | Prüfung AMCore |
 |---|---|---|---|---|---|---|

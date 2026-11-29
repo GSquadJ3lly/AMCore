@@ -23,6 +23,7 @@ public sealed class UpdateService(HttpClient http, Uri feed, string repository)
 {
     public static readonly Uri DefaultFeed = new("https://api.github.com/repos/GSquadJ3lly/AMCore/releases/latest");
     public const string DefaultRepository = "GSquadJ3lly/AMCore";
+    public static readonly Uri ReleasesPage = new("https://github.com/GSquadJ3lly/AMCore/releases");
     public const int MaxFeedBytes = 2_000_000;
     public const int MaxChecksumBytes = 100_000;
     public const long MaxInstallerBytes = 300_000_000;
@@ -223,7 +224,9 @@ public sealed class UpdateService(HttpClient http, Uri feed, string repository)
             {
                 var status = (int)response.StatusCode;
                 response.Dispose();
-                throw new UpdateException($"Die Update-Quelle antwortete mit Status {status}. Ist das Release öffentlich lesbar?");
+                throw new UpdateException(status == 404
+                    ? "Es ist noch kein Release veröffentlicht. Der Updater funktioniert erst, wenn unter https://github.com/GSquadJ3lly/AMCore/releases ein Release mit Installer und SHA256SUMS liegt."
+                    : $"Die Update-Quelle antwortete mit Status {status}. Ist das Release öffentlich lesbar?");
             }
             return response;
         }

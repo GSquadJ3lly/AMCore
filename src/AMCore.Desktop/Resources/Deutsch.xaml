@@ -20,6 +20,7 @@
  <s:String x:Key="Update">Update</s:String>
  <s:String x:Key="CheckUpdate">Nach Updates _suchen</s:String>
  <s:String x:Key="InstallUpdate">Update _installieren</s:String>
+ <s:String x:Key="ReleasesLink">Releases auf GitHub öffnen</s:String>
  <s:String x:Key="Structure">Struktur-Austausch</s:String>
  <s:String x:Key="StructureHint">Exportiert die Objektstruktur oder liest eine Strukturdatei ein. Die Prüfung zeigt vor der Übernahme, was neu angelegt wird. Der Import ergänzt nur fehlende Objekte. Vorhandene Objekte, Meldungen und Journal bleiben unverändert.</s:String>
  <s:String x:Key="ExportStructure">Struktur e_xportieren…</s:String>

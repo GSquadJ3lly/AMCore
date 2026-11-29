@@ -19,6 +19,7 @@ public sealed partial class UpdateViewModel(UpdateService service, string folder
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(InstallCommand))] private bool updateReady;
 
     public string CurrentVersionText => $"Installierte Version: {Current}";
+    public static string ReleasesPage => UpdateService.ReleasesPage.ToString();
 
     private static AppVersion ReadCurrent()
     {

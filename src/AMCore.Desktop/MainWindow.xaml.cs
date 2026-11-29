@@ -20,6 +20,9 @@ public partial class MainWindow : Window
         Model.SelectedNode = e.NewValue as TreeItem;
 
     // Fehler werden im ViewModel abgefangen, protokolliert und in der Statusleiste angezeigt.
+    private void OnOpenReleases(object sender, RoutedEventArgs e) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(UpdateViewModel.ReleasesPage) { UseShellExecute = true });
+
     private async void OnExportStructure(object sender, RoutedEventArgs e)
     {
         var dialog = new SaveFileDialog

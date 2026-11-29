@@ -22,6 +22,12 @@ In Application liegen `AppVersion` und `UpdateService` (Versionsvergleich, Relea
 
 **Testnachweis:** `tests/AMCore.Tests/UpdateTests.cs` prüft Versionslogik, Release-Auswertung, Ablehnung unzulässiger Quellen, Prüfsummen, Download gegen einen simulierten Server und Verwerfen manipulierter Downloads. Kompilierung und Testlauf stehen aus. Der Neustartablauf, Dateisperren der laufenden EXE und der echte Download von GitHub sind nicht auf Windows geprüft.
 
+## Herstellerquellen und Update-Quelle (2026-11-29)
+
+Die öffentlichen Seiten von ATS (DLS4000) und INSOCAM (AM/Win) sind in FEATURE_MATRIX.md und INTEGRATION_MATRIX.md mit Fundstelle und Abrufdatum hinterlegt. Belegt sind unter anderem VdS 2465, SIA, ContactID, Telim, SMS/E-Mail, Alarmstapel, Maßnahmenpläne, Scharf-/Unscharf- und Routineruf-Überwachung sowie die VdS-Anerkennung I 115101 (DLS4000) und die VdS-3534-Zertifizierung (AM/Win, 2021). Das sind Herstellerangaben, keine eigenen Nachweise und keine Zertifizierung von AMCore.
+
+Der Update-404 entsteht, weil auf https://github.com/GSquadJ3lly/AMCore/releases noch kein Release liegt. Public reicht nicht. Der Updater meldet das jetzt verständlich und bietet die Releases-Seite an. Der Workflow erzeugt Release-Notizen aus dem Changelog und erlaubt Tags auch auf develop.
+
 ## Wiederaufnahme
 
 Vor der nächsten Datenmodelländerung die Prüfkommandos im README ausführen. Für die Windows-Abnahme Actions-Artefakt und Testergebnisse zum Commit prüfen. Zusätzlich Start auf einem frischen Benutzerkonto, Tastaturbedienung, Darstellungswechsel zwischen 100/150/200 Prozent DPI, mehrstufige Objektanlage, Umbenennung, Update über vorhandene Daten und Deinstallation mit Datenerhalt erproben. Ergebnisse und Plattformversion eintragen.
