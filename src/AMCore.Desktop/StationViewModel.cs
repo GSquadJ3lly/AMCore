@@ -4,6 +4,8 @@ using AMCore.Domain;
 using AMCore.Simulator;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Collections.ObjectModel;
+using System.Windows.Media;
 using Serilog;
 
 namespace AMCore.Desktop;
@@ -18,6 +20,9 @@ public sealed partial class TreeItem(Asset asset) : ObservableObject
 
 public sealed partial class StationViewModel(IStation station, PanelSimulator simulator) : ObservableObject
 {
+    private Session session = new("", StationRole.Betrachter, "");
+    private readonly Dictionary<string, string> settings = new();
+{
     [ObservableProperty] private IReadOnlyList<TreeItem> roots = [];
     [ObservableProperty] private IReadOnlyList<Alarm> open = [];
     [ObservableProperty] private IReadOnlyList<Alarm> history = [];
@@ -27,6 +32,33 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     [ObservableProperty] private string inputName = "";
     [ObservableProperty] private SignalKind signalKind = SignalKind.Brand;
     [ObservableProperty] private int openCount;
+    [ObservableProperty] private int emergencyCount;
+    [ObservableProperty] private int activeCount;
+    [ObservableProperty] private AlarmDetail? detail;
+    [ObservableProperty] private ObservableCollection<Alarm> stack = [];
+    [ObservableProperty] private string account = Environment.UserName;
+    [ObservableProperty] private string password = "";
+    [ObservableProperty] private string sessionText = "Nicht angemeldet";
+    [ObservableProperty] private string noteText = "";
+    [ObservableProperty] private string companyName = "AMCore Sicherheit";
+    [ObservableProperty] private string workplaceName = "Arbeitsplatz 1";
+    [ObservableProperty] private string accentKey = "petrol";
+    [ObservableProperty] private bool audioEnabled = true;
+    [ObservableProperty] private bool compactMode;
+    [ObservableProperty] private int refreshSeconds;
+    [ObservableProperty] private IReadOnlyList<Session> users = [];
+    [ObservableProperty] private IReadOnlyList<JournalEntry> audit = [];
+    [ObservableProperty] private IReadOnlyList<PlanTemplate> plans = [];
+    [ObservableProperty] private SignalKind planKind = SignalKind.Brand;
+    [ObservableProperty] private string planText = "";
+    [ObservableProperty] private string newAccount = "";
+    [ObservableProperty] private string newPassword = "";
+    [ObservableProperty] private StationRole newRole = StationRole.Operator;
+    [ObservableProperty] private string selectedUser = "";
+    [ObservableProperty] private StationRole selectedRole = StationRole.Operator;
+    [ObservableProperty] private string filterText = "";
+    [ObservableProperty] private bool showEmergenciesOnly;
+    [ObservableProperty] private Brush accentBrush = new SolidColorBrush(Color.FromRgb(0x4F, 0xC3, 0xB1));
     [ObservableProperty] private string status = "Bereit";
     [ObservableProperty] private string importSummary = "Noch keine Strukturdatei geprüft.";
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ApplyImportCommand))] private IReadOnlyList<StructureNode>? pendingImport;
@@ -35,6 +67,19 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     public SignalKind[] Kinds { get; } = Enum.GetValues<SignalKind>();
     public string Source => SelectedNode?.Asset.Name ?? "Objekt im Anlagenbaum auswählen";
     public string ChildLabel => Hierarchy.ChildOf(SelectedNode?.Asset.Kind)?.ToString() ?? "Keine Unterebene";
+    public StationRole[] Roles { get; } = Enum.GetValues<StationRole>();
+    public bool IsAdmin => session.IsAdmin;
+    public bool CanOperate => session.CanOperate;
+    public string CurrentOperator => session.Name;
+    public string DetailTitle => Detail is null ? "Keine Meldung ausgewählt" : $"#{Detail.Alarm.Id} · {Detail.Alarm.Kind} · {Detail.Alarm.SourcePath}";
+    public bool HasOpenSteps => Detail?.Steps.Any(x => x.State == StepState.Ausstehend) == true;
+
+    private void NotifyRights()
+    {
+        OnPropertyChanged(nameof(IsAdmin));
+        OnPropertyChanged(nameof(CanOperate));
+        OnPropertyChanged(nameof(CurrentOperator));
+    }
 
     partial void OnSelectedNodeChanged(TreeItem? value)
     {
@@ -50,7 +95,35 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
         AddChildCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
     }
-    partial void OnSelectedAlarmChanged(Alarm? value) => AcknowledgeCommand.NotifyCanExecuteChanged();
+    partial void OnSelectedAlarmChanged(Alarm? value)
+    {
+        AcknowledgeCommand.NotifyCanExecuteChanged();
+        if (value is not null) LoadDetail(value.Id);
+    }
+
+    partial void OnFilterTextChanged(string value) => ApplyFilter();
+    partial void OnShowEmergenciesOnlyChanged(bool value) => ApplyFilter();
+
+    private void LoadDetail(long alarmId)
+    {
+        try
+        {
+            Detail = station.Detail(alarmId);
+            OnPropertyChanged(nameof(DetailTitle));
+            OnPropertyChanged(nameof(HasOpenSteps));
+        }
+        catch (Exception e) { Status = "Detail konnte nicht geladen werden: " + e.Message; }
+    }
+
+    private void ApplyFilter()
+    {
+        var rows = Open.AsEnumerable();
+        if (ShowEmergenciesOnly) rows = rows.Where(x => x.Priority == Priority.Notfall);
+        if (!string.IsNullOrWhiteSpace(FilterText))
+            rows = rows.Where(x => x.SourcePath.Contains(FilterText.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                x.Kind.ToString().Contains(FilterText.Trim(), StringComparison.OrdinalIgnoreCase));
+        Stack = new ObservableCollection<Alarm>(rows);
+    }
 
     public async Task LoadAsync(long? focusId = null)
     {
@@ -77,6 +150,10 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     {
         var result = await Task.Run(() => (station.Alarms(true), station.Alarms(false), station.Journal(), station.OpenCount()));
         (Open, History, Journal, OpenCount) = result;
+        EmergencyCount = Open.Count(x => x.Priority == Priority.Notfall);
+        ActiveCount = Open.Count(x => x.Acknowledged.HasValue);
+        ApplyFilter();
+        if (SelectedAlarm is not null) LoadDetail(SelectedAlarm.Id);
     }
 
     private async Task Execute(Func<Task> work)
@@ -142,6 +219,145 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
 
     [RelayCommand]
     private Task Refresh() => Execute(async () => { await ReadEvents(); Status = "Meldungen aktualisiert."; });
+
+    [RelayCommand]
+    private Task SignIn() => Execute(async () =>
+    {
+        session = await Task.Run(() => station.SignIn(Account, Password));
+        SessionText = $"{session.Name} · {session.Role}";
+        Password = "";
+        NotifyRights();
+        await LoadAdministration();
+        Status = $"Angemeldet als {session.Name}.";
+    });
+
+    [RelayCommand]
+    private Task SignOut() => Execute(() =>
+    {
+        session = new Session("", StationRole.Betrachter, "");
+        SessionText = "Nicht angemeldet";
+        NotifyRights();
+        Status = "Abgemeldet.";
+        return Task.CompletedTask;
+    });
+
+    private Task LoadAdministration() => Task.Run(() =>
+    {
+        Users = station.Users();
+        Plans = station.Plans();
+        Audit = station.Audit();
+        var stored = station.Settings();
+        settings.Clear();
+        foreach (var key in StationSettings.Allowed)
+            settings[key] = stored.FirstOrDefault(x => x.Key == key)?.Value ?? StationSettings.Default(key);
+        CompanyName = settings[StationSettings.Company];
+        WorkplaceName = settings[StationSettings.StationName];
+        AudioEnabled = settings[StationSettings.AudioEnabled] == "true";
+        CompactMode = settings[StationSettings.Compact] == "true";
+        RefreshSeconds = int.TryParse(settings[StationSettings.AutoRefresh], out var seconds) ? seconds : 0;
+        AccentKey = settings[StationSettings.Accent];
+        AccentBrush = new SolidColorBrush(AccentKey switch
+        {
+            "blau" => Color.FromRgb(0x5F, 0xA8, 0xD3),
+            "bernstein" => Color.FromRgb(0xE0, 0xA9, 0x4F),
+            _ => Color.FromRgb(0x4F, 0xC3, 0xB1)
+        });
+    });
+
+    [RelayCommand]
+    private Task BeginWork() => Execute(async () =>
+    {
+        if (SelectedAlarm is null) return;
+        await Task.Run(() => station.BeginWork(session, SelectedAlarm.Id));
+        await ReadEvents();
+        Status = $"Meldung #{SelectedAlarm.Id} in Bearbeitung.";
+    });
+
+    [RelayCommand]
+    private Task AddNote() => Execute(async () =>
+    {
+        if (SelectedAlarm is null) return;
+        await Task.Run(() => station.AddNote(session, SelectedAlarm.Id, NoteText));
+        NoteText = "";
+        await ReadEvents();
+        Status = "Notiz gespeichert.";
+    });
+
+    [RelayCommand]
+    private Task CompleteStep(long stepId) => Execute(async () =>
+    {
+        if (SelectedAlarm is null) return;
+        await Task.Run(() => station.CompleteStep(session, SelectedAlarm.Id, stepId));
+        await ReadEvents();
+        Status = "Maßnahme erledigt.";
+    });
+
+    [RelayCommand]
+    private Task CompleteAlarm() => Execute(async () =>
+    {
+        if (SelectedAlarm is null) return;
+        await Task.Run(() => station.CompleteAlarm(session, SelectedAlarm.Id, NoteText));
+        NoteText = "";
+        await ReadEvents();
+        Status = $"Meldung #{SelectedAlarm.Id} abgeschlossen.";
+    });
+
+    [RelayCommand]
+    private Task SavePlan() => Execute(async () =>
+    {
+        var steps = PlanText.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(line =>
+            {
+                var parts = line.Split('|');
+                var due = parts.Length > 1 && int.TryParse(parts[1].Trim(), out var minutes) ? minutes : 0;
+                return new PlanStep(0, parts[0].Trim(), due);
+            }).ToList();
+        await Task.Run(() => station.SavePlan(session, PlanKind, steps));
+        await LoadAdministration();
+        Status = $"Maßnahmenplan {PlanKind} gespeichert.";
+    });
+
+    [RelayCommand]
+    private Task CreateUser() => Execute(async () =>
+    {
+        await Task.Run(() => station.CreateUser(session, NewAccount, NewRole, NewPassword));
+        NewAccount = "";
+        NewPassword = "";
+        await LoadAdministration();
+        Status = "Benutzer angelegt.";
+    });
+
+    [RelayCommand]
+    private Task ApplyRole() => Execute(async () =>
+    {
+        if (string.IsNullOrEmpty(SelectedUser)) return;
+        await Task.Run(() => station.SetRole(session, SelectedUser, SelectedRole));
+        await LoadAdministration();
+        Status = "Rolle gespeichert.";
+    });
+
+    [RelayCommand]
+    private Task SaveSettings() => Execute(async () =>
+    {
+        var values = new Dictionary<string, string>
+        {
+            [StationSettings.Company] = CompanyName,
+            [StationSettings.StationName] = WorkplaceName,
+            [StationSettings.AudioEnabled] = AudioEnabled ? "true" : "false",
+            [StationSettings.Compact] = CompactMode ? "true" : "false",
+            [StationSettings.AutoRefresh] = RefreshSeconds.ToString(),
+            [StationSettings.Accent] = AccentKey
+        };
+        foreach (var (key, value) in values) await Task.Run(() => station.SaveSetting(session, key, value));
+        await LoadAdministration();
+        Status = "Einstellungen gespeichert.";
+    });
+
+    public Task CreateBackup(string folder) => Execute(async () =>
+    {
+        var file = await Task.Run(() => station.Backup(session, folder));
+        Status = $"Sicherung erstellt: {file}";
+    });
 
     private bool HasPendingImport() => PendingImport is not null;
 
