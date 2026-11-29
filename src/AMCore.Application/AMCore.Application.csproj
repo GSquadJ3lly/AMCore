@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../AMCore.Domain/AMCore.Domain.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AMCore.Domain/AMCore.Domain.csproj" />
+    <Project Path="src/AMCore.Application/AMCore.Application.csproj" />
+    <Project Path="src/AMCore.Infrastructure/AMCore.Infrastructure.csproj" />
+    <Project Path="src/AMCore.Simulator/AMCore.Simulator.csproj" />
+    <Project Path="src/AMCore.Desktop/AMCore.Desktop.csproj" />
+  </Folder>
+  <Project Path="tests/AMCore.Tests/AMCore.Tests.csproj" />
+</Solution>
