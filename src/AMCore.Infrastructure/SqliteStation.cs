@@ -11,6 +11,7 @@ public sealed class SqliteStation : IStation
 {
     private readonly DbContextOptions<StationDatabase> options;
     private readonly TimeProvider clock;
+    private readonly string connectionString;
 
     public SqliteStation(string databasePath, TimeProvider clock)
     {
@@ -18,7 +19,8 @@ public sealed class SqliteStation : IStation
         {
             DataSource = Path.GetFullPath(databasePath), ForeignKeys = true, DefaultTimeout = 10
         };
-        options = new DbContextOptionsBuilder<StationDatabase>().UseSqlite(connection.ToString()).Options;
+        connectionString = connection.ToString();
+        options = new DbContextOptionsBuilder<StationDatabase>().UseSqlite(connectionString).Options;
         this.clock = clock;
     }
 
@@ -156,7 +158,7 @@ public sealed class SqliteStation : IStation
         return true;
     }
 
-    private void Record(StationDatabase db, long alarmId, string action, string actor) =>
+    private void Record(StationDatabase db, long? alarmId, string action, string actor) =>
         db.Journal.Add(new JournalRow { AlarmId = alarmId, Action = action, Actor = actor, Time = clock.GetUtcNow().ToUnixTimeMilliseconds() });
 
     public int OpenCount()
@@ -419,7 +421,7 @@ public sealed class SqliteStation : IStation
         RequireAdmin(admin);
         Directory.CreateDirectory(folder);
         var target = Path.Combine(folder, $"AMCore-Sicherung-{clock.GetUtcNow():yyyyMMdd-HHmmss}.db");
-        using var source = new SqliteConnection(options.ConnectionString);
+        using var source = new SqliteConnection(connectionString);
         source.Open();
         using var destination = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = target }.ToString());
         destination.Open();
