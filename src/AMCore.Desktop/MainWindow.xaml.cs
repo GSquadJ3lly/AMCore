@@ -24,14 +24,15 @@ public partial class MainWindow : Window
 
     private void ChooseModule(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: string page } && FindName(page + "Page") is System.Windows.Controls.TabItem item)
-            Modules.SelectedItem = item;
+        if (sender is FrameworkElement { Tag: string page } && FindName(page + "Page") is System.Windows.Controls.Grid item)
+            ShowModule(item);
     }
 
-    private void ModuleChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    private void ShowModule(System.Windows.Controls.Grid page)
     {
-        if (!ReferenceEquals(sender, e.OriginalSource) || Modules?.SelectedItem is not System.Windows.Controls.TabItem page) return;
-        ModuleLabel.Text = page.Header.ToString();
+        foreach (UIElement module in Modules.Children)
+            module.Visibility = module == page ? Visibility.Visible : Visibility.Collapsed;
+        ModuleLabel.Text = page.Tag.ToString();
         TreeColumn.Width = new GridLength(page == ObjectsPage || page == IntakePage || page == AreasPage || page == AdminPage ? 215 : 0);
     }
 
@@ -44,13 +45,13 @@ public partial class MainWindow : Window
             System.Windows.Input.Key.F4 => JournalPage,
             _ => null
         };
-        if (page != null) { Modules.SelectedItem = page; e.Handled = true; }
+        if (page != null) { ShowModule(page); e.Handled = true; }
     }
 
     private async void ShowAlarmObject(object sender, RoutedEventArgs e)
     {
         if (Model.SelectedAlarm is not { } alarm) return;
-        Modules.SelectedItem = ObjectsPage;
+        ShowModule(ObjectsPage);
         try { await Model.LoadAsync(alarm.AssetId); }
         catch (Exception ex) { Model.Status = ex.Message; }
     }
@@ -58,7 +59,7 @@ public partial class MainWindow : Window
     private void FocusNote(object sender, RoutedEventArgs e) { OperatorNote.BringIntoView(); OperatorNote.Focus(); }
     private void FocusProtocol(object sender, RoutedEventArgs e) => ProtocolHeading.BringIntoView();
 
-    private void OpenIntake(object sender, RoutedEventArgs e) => Modules.SelectedItem = IntakePage;
+    private void OpenIntake(object sender, RoutedEventArgs e) => ShowModule(IntakePage);
 
     private void OnConfirmationChanged(object sender, RoutedEventArgs e) =>
         Model.Confirmation = ((System.Windows.Controls.PasswordBox)sender).Password;

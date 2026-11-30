@@ -30,13 +30,17 @@
       </DockPanel>
     </Border>
     <Border DockPanel.Dock="Top" Background="#E4ECEF" Padding="16,5" Visibility="{Binding IsChecked, ElementName=SessionToggle, Converter={StaticResource BoolVisibility}}">
-      <StackPanel>        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" VerticalAlignment="Center">
-          <TextBox Width="160" Text="{Binding Account, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Konto" Margin="0,0,6,0"/>
+      <StackPanel>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Label Content="_Konto" Target="{Binding ElementName=AccountInput}" VerticalAlignment="Center"/>
+          <TextBox x:Name="AccountInput" Width="160" Text="{Binding Account, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Konto" Margin="0,0,6,0"/>
+          <Label Content="Kenn_wort" Target="{Binding ElementName=PasswordInput}" VerticalAlignment="Center"/>
           <PasswordBox x:Name="PasswordInput" Width="140" PasswordChanged="OnPasswordChanged" AutomationProperties.Name="Kennwort" Margin="0,0,6,0"/>
           <Button Content="{DynamicResource SignIn}" Command="{Binding SignInCommand}"/>
           <Button Content="{DynamicResource SignOut}" Command="{Binding SignOutCommand}"/>
 
-        </StackPanel>    <Expander DockPanel.Dock="Top" Header="Konto einrichten" AutomationProperties.Name="Konto einrichten" Margin="14,2">
+        </StackPanel>
+        <Expander Header="Konto einrichten" AutomationProperties.Name="Konto einrichten" Margin="14,2">
       <StackPanel Orientation="Horizontal" Margin="6">
         <TextBlock VerticalAlignment="Center" Text="Konto und Kennwort oben eingeben. Kennwort bestätigen:"/>
         <PasswordBox x:Name="ConfirmationInput" Width="160" Margin="8,0" PasswordChanged="OnConfirmationChanged" AutomationProperties.Name="Kennwort bestätigen"/>
@@ -50,7 +54,7 @@
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <TextBlock Text="{Binding EmergencyCount, StringFormat='Notfälle: {0}'}" Foreground="{StaticResource AlarmBrush}" FontWeight="SemiBold" Margin="0,0,16,0"/>
           <TextBlock Text="{Binding ActiveCount, StringFormat='In Bearbeitung: {0}'}" Foreground="{StaticResource WarnBrush}" Margin="0,0,16,0"/>
-          <TextBlock Text="{Binding OpenCount, StringFormat='Offen: {0}'}" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding OpenCount, StringFormat='Offen: {0}'}" Foreground="#E1EDF1" FontWeight="SemiBold"/>
         </StackPanel>
         <TextBlock Foreground="#E1EDF1" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       </DockPanel>
@@ -84,9 +88,8 @@
         </DockPanel>
       </Border>
       <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="#344751"/>
-      <TabControl x:Name="Modules" Grid.Column="2" SelectedIndex="0" Background="Transparent" BorderThickness="0" SelectionChanged="ModuleChanged">
-        <TabControl.Template><ControlTemplate TargetType="TabControl"><ContentPresenter ContentSource="SelectedContent" x:Name="PART_SelectedContentHost"/></ControlTemplate></TabControl.Template>
-        <TabItem x:Name="DeskPage" Header="{DynamicResource Desk}">
+      <Grid x:Name="Modules" Grid.Column="2">
+        <Grid x:Name="DeskPage" Tag="{DynamicResource Desk}">
           <Grid Margin="12">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" MinWidth="380"/>
@@ -211,8 +214,8 @@
               </StackPanel></DockPanel>
             </Border>
           </Grid>
-        </TabItem>
-        <TabItem x:Name="ObjectsPage" Header="{DynamicResource Objects}">
+        </Grid>
+        <Grid x:Name="ObjectsPage" Tag="{DynamicResource Objects}" Visibility="Collapsed">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel Margin="14">
                                     <TextBlock Text="{DynamicResource Selected}" Style="{StaticResource Caption}" />
@@ -234,8 +237,8 @@
                                     </WrapPanel>
                                 </StackPanel>
                             </ScrollViewer>
-                        </TabItem>
-<TabItem x:Name="AreasPage" Header="{DynamicResource Areas}">
+                        </Grid>
+<Grid x:Name="AreasPage" Tag="{DynamicResource Areas}" Visibility="Collapsed">
                             <Grid Margin="14">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -266,8 +269,8 @@
                                     </DataGrid>
                                 </DockPanel>
                             </Grid>
-                        </TabItem>
-<TabItem x:Name="ArchivedPage" Header="{DynamicResource Archived}">
+                        </Grid>
+<Grid x:Name="ArchivedPage" Tag="{DynamicResource Archived}" Visibility="Collapsed">
                             <DockPanel Margin="14">
                                 <Button DockPanel.Dock="Bottom" HorizontalAlignment="Left" Content="{DynamicResource Restore}" Command="{Binding RestoreCommand}" />
                                 <DataGrid ItemsSource="{Binding ArchiveRoots}" SelectedItem="{Binding SelectedArchiveRoot}" AutoGenerateColumns="False"
@@ -279,8 +282,8 @@
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </DockPanel>
-                        </TabItem>
-        <TabItem x:Name="IntakePage" Header="Meldungsaufnahme">
+                        </Grid>
+        <Grid x:Name="IntakePage" Tag="Meldungsaufnahme" Visibility="Collapsed">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel MaxWidth="580" HorizontalAlignment="Left" Margin="24">
               <TextBlock Text="Meldung erfassen" Style="{StaticResource Heading}"/>
@@ -295,8 +298,8 @@
               <Button Margin="0,14,0,0" HorizontalAlignment="Left" Content="Meldung erfassen" Command="{Binding RecordReportCommand}"/>
             </StackPanel>
           </ScrollViewer>
-        </TabItem>
-        <TabItem x:Name="HistoryPage" Header="{DynamicResource History}">
+        </Grid>
+        <Grid x:Name="HistoryPage" Tag="{DynamicResource History}" Visibility="Collapsed">
           <DockPanel Margin="18">
             <TextBlock DockPanel.Dock="Top" Text="{DynamicResource History}" Style="{StaticResource Heading}"/>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
@@ -314,8 +317,8 @@
               </DataGrid.Columns>
             </DataGrid>
           </DockPanel>
-        </TabItem>
-        <TabItem x:Name="JournalPage" Header="{DynamicResource Journal}">
+        </Grid>
+        <Grid x:Name="JournalPage" Tag="{DynamicResource Journal}" Visibility="Collapsed">
           <DockPanel Margin="18">
             <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Journal}" Style="{StaticResource Heading}"/>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
@@ -330,8 +333,8 @@
               </DataGrid.Columns>
             </DataGrid>
           </DockPanel>
-        </TabItem>
-        <TabItem x:Name="StructurePage" Header="{DynamicResource Structure}">
+        </Grid>
+        <Grid x:Name="StructurePage" Tag="{DynamicResource Structure}" Visibility="Collapsed">
           <DockPanel Margin="18">
             <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Structure}" Style="{StaticResource Heading}"/>
             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="{DynamicResource StructureHint}" Margin="0,0,0,10"/>
@@ -342,8 +345,8 @@
             </WrapPanel>
             <TextBox Text="{Binding ImportSummary, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Prüfbericht Struktur" Padding="8"/>
           </DockPanel>
-        </TabItem>
-        <TabItem x:Name="AdminPage" Header="{DynamicResource Admin}">
+        </Grid>
+        <Grid x:Name="AdminPage" Tag="{DynamicResource Admin}" Visibility="Collapsed">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="18">
               <TextBlock Text="{DynamicResource Admin}" Style="{StaticResource Heading}"/>
@@ -408,8 +411,8 @@
               </DataGrid>
             </StackPanel>
           </ScrollViewer>
-        </TabItem>
-        <TabItem x:Name="UpdatePage" Header="{DynamicResource Update}">
+        </Grid>
+        <Grid x:Name="UpdatePage" Tag="{DynamicResource Update}" Visibility="Collapsed">
           <DockPanel x:Name="UpdatePanel" Margin="18">
             <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Update}" Style="{StaticResource Heading}"/>
             <TextBlock DockPanel.Dock="Top" Text="{Binding CurrentVersionText}" Margin="0,0,0,10"/>
@@ -421,8 +424,8 @@
             <ProgressBar DockPanel.Dock="Top" Height="8" Maximum="1" Value="{Binding DownloadFraction, Mode=OneWay}" Margin="0,0,0,10"/>
             <TextBox Text="{Binding Message, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Updatestatus" Padding="8"/>
           </DockPanel>
-        </TabItem>
-      </TabControl>
+        </Grid>
+      </Grid>
     </Grid>
   </DockPanel>
 </Window>
