@@ -112,6 +112,9 @@ try {
     Press 'Ereignisjournal'
     Close-Station
     Write-Output 'Windows-Smoke bestanden: Einrichtung, Anmeldung, Alarmuebernahme, Wiederanlauf, Abschluss.'
+} catch {
+    Write-Output "::error::$($_.Exception.Message) (Zeile $($_.InvocationInfo.ScriptLineNumber))"
+    throw
 } finally {
     if ($proc -and -not $proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
     if (Test-Path $logDir) {
