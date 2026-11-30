@@ -24,6 +24,7 @@ internal sealed class UserRow
 
 internal sealed class PlanRow
 {
+    public long? ScopeAssetId { get; set; }
     public long Id { get; set; }
     public SignalKind Kind { get; set; }
     public int Version { get; set; }
@@ -54,6 +55,8 @@ internal sealed class SettingRow
 internal sealed class AlarmRow
 {
     public long Id { get; set; }
+    public IntakeChannel Channel { get; set; }
+    public string Report { get; set; } = "";
     public Guid DeliveryId { get; set; }
     public long AssetId { get; set; }
     public string SourcePath { get; set; } = "";

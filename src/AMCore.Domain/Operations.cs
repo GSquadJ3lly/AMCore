@@ -31,7 +31,7 @@ public sealed record WorkStep(long Id, int Position, string Text, int DueMinutes
 }
 
 public sealed record AlarmDetail(Alarm Alarm, AlarmState State, string Notes, int PlanVersion,
-    IReadOnlyList<WorkStep> Steps)
+    IReadOnlyList<WorkStep> Steps, IReadOnlyList<JournalEntry> Protocol)
 {
     public string StateText => State switch
     {
@@ -42,5 +42,5 @@ public sealed record AlarmDetail(Alarm Alarm, AlarmState State, string Notes, in
 }
 
 public sealed record PlanStep(int Position, string Text, int DueMinutes);
-public sealed record PlanTemplate(long Id, SignalKind Kind, int Version, IReadOnlyList<PlanStep> Steps, long Updated);
+public sealed record PlanTemplate(long Id, SignalKind Kind, int Version, IReadOnlyList<PlanStep> Steps, long Updated, long? ScopeAssetId);
 public sealed record SettingEntry(string Key, string Value, long Updated);

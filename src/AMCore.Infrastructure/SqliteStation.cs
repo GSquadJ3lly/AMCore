@@ -104,21 +104,33 @@ public sealed class SqliteStation : IStation
             ApplyPlan(db, row?.Id ?? entry.ExistingId, entry.Children);
     }
 
-    public long Receive(SimulatedSignal signal)
+    public long Receive(SimulatedSignal signal) =>
+        Persist(signal.DeliveryId, signal.AssetId, signal.Kind, signal.Occurred, IntakeChannel.Simulation, "", "Simulator");
+
+    public long RecordReport(Session session, long assetId, SignalKind kind, IntakeChannel channel, string report)
     {
-        if (signal.DeliveryId == Guid.Empty || !Enum.IsDefined(signal.Kind))
-            throw new ArgumentException("Ungültige simulierte Meldung.");
+        RequireOperator(session);
+        if (!Enum.IsDefined(channel) || channel == IntakeChannel.Simulation)
+            throw new ArgumentException("Bitte einen Eingangskanal auswählen.");
+        return Persist(Guid.NewGuid(), assetId, kind, clock.GetUtcNow(), channel,
+            TextRules.Free(report, 2000, required: true), session.Name);
+    }
+
+    private long Persist(Guid deliveryId, long assetId, SignalKind kind, DateTimeOffset occurred, IntakeChannel channel, string report, string actor)
+    {
+        if (deliveryId == Guid.Empty || !Enum.IsDefined(kind))
+            throw new ArgumentException("Ungültige Meldung.");
         using var db = new StationDatabase(options);
         using var tx = db.Database.BeginTransaction();
-        var existing = db.Alarms.SingleOrDefault(x => x.DeliveryId == signal.DeliveryId);
+        var existing = db.Alarms.SingleOrDefault(x => x.DeliveryId == deliveryId);
         if (existing != null)
         {
-            if (existing.AssetId != signal.AssetId || existing.Kind != signal.Kind ||
-                existing.Occurred != signal.Occurred.ToUnixTimeMilliseconds())
+            if (existing.Channel != channel || existing.Report != report || existing.AssetId != assetId || existing.Kind != kind ||
+                existing.Occurred != occurred.ToUnixTimeMilliseconds())
                 throw new InvalidOperationException("Abweichende Meldung mit gleicher Zustell-ID.");
             return existing.Id;
         }
-        var node = FindAsset(db, signal.AssetId);
+        var node = FindAsset(db, assetId);
         var names = new Stack<string>();
         while (true)
         {
@@ -128,19 +140,20 @@ public sealed class SqliteStation : IStation
         }
         var row = new AlarmRow
         {
-            DeliveryId = signal.DeliveryId, AssetId = signal.AssetId, Kind = signal.Kind,
-            Priority = signal.Kind switch
+            Channel = channel, Report = report, DeliveryId = deliveryId, AssetId = assetId, Kind = kind,
+            Priority = kind switch
             {
                 SignalKind.Brand or SignalKind.Überfall => Priority.Notfall,
                 SignalKind.Einbruch or SignalKind.Sabotage => Priority.Alarm,
                 SignalKind.Störung => Priority.Betriebsstörung,
                 _ => Priority.Information
             },
-            Occurred = signal.Occurred.ToUnixTimeMilliseconds(), SourcePath = string.Join(" / ", names)
+            Occurred = occurred.ToUnixTimeMilliseconds(), SourcePath = string.Join(" / ", names)
         };
         db.Alarms.Add(row);
         db.SaveChanges();
-        Record(db, row.Id, "Simulationsmeldung empfangen", "Simulator");
+        if (channel != IntakeChannel.Simulation) CreateSteps(db, row);
+        Record(db, row.Id, channel == IntakeChannel.Simulation ? "Simulationsmeldung empfangen" : $"Meldung erfasst ({channel})", actor);
         db.SaveChanges();
         tx.Commit();
         return row.Id;
@@ -186,7 +199,7 @@ public sealed class SqliteStation : IStation
         }
         return query.Take(Math.Clamp(count, 1, 500)).AsEnumerable().Select(x => new Alarm(x.Id, x.AssetId,
             x.SourcePath, x.Kind, x.Priority, DateTimeOffset.FromUnixTimeMilliseconds(x.Occurred),
-            x.Acknowledged is long t ? DateTimeOffset.FromUnixTimeMilliseconds(t) : null, x.Operator)).ToList();
+            x.Acknowledged is long t ? DateTimeOffset.FromUnixTimeMilliseconds(t) : null, x.Operator, x.Channel, x.Report, x.State)).ToList();
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Session> sessions = new();
@@ -295,12 +308,15 @@ public sealed class SqliteStation : IStation
         var row = db.Alarms.AsNoTracking().SingleOrDefault(x => x.Id == alarmId) ?? throw new KeyNotFoundException("Unbekannte Meldung.");
         var alarm = new Alarm(row.Id, row.AssetId, row.SourcePath, row.Kind, row.Priority,
             DateTimeOffset.FromUnixTimeMilliseconds(row.Occurred),
-            row.Acknowledged is long t ? DateTimeOffset.FromUnixTimeMilliseconds(t) : null, row.Operator);
+            row.Acknowledged is long t ? DateTimeOffset.FromUnixTimeMilliseconds(t) : null, row.Operator, row.Channel, row.Report, row.State);
         var steps = db.WorkSteps.AsNoTracking().Where(x => x.AlarmId == alarmId).OrderBy(x => x.Position).AsEnumerable()
             .Select(x => new WorkStep(x.Id, x.Position, x.Text, x.DueMinutes, x.State,
                 DateTimeOffset.FromUnixTimeMilliseconds(x.Due),
                 x.Done is long d ? DateTimeOffset.FromUnixTimeMilliseconds(d) : null, x.Actor)).ToList();
-        return new AlarmDetail(alarm, row.State, row.Notes, row.PlanVersion, steps);
+        var protocol = db.Journal.AsNoTracking().Where(x => x.AlarmId == alarmId).OrderBy(x => x.Id)
+            .AsEnumerable().Select(x => new JournalEntry(x.Id, x.AlarmId, x.Action, x.Actor,
+                DateTimeOffset.FromUnixTimeMilliseconds(x.Time))).ToList();
+        return new AlarmDetail(alarm, row.State, row.Notes, row.PlanVersion, steps, protocol);
     }
 
     public bool BeginWork(Session session, long alarmId)
@@ -313,7 +329,7 @@ public sealed class SqliteStation : IStation
         row.Acknowledged ??= clock.GetUtcNow().ToUnixTimeMilliseconds();
         row.Operator ??= session.Name;
         row.State = AlarmState.InBearbeitung;
-        if (!db.WorkSteps.Any(x => x.AlarmId == alarmId)) CreateSteps(db, row);
+        if (row.Channel == IntakeChannel.Simulation && !db.WorkSteps.Any(x => x.AlarmId == alarmId)) CreateSteps(db, row);
         Record(db, alarmId, "Bearbeitung übernommen", session.Name);
         db.SaveChanges();
         tx.Commit();
@@ -338,6 +354,8 @@ public sealed class SqliteStation : IStation
         RequireOperator(session);
         using var db = new StationDatabase(options);
         using var tx = db.Database.BeginTransaction();
+        if (!db.Alarms.Any(x => x.Id == alarmId && x.State == AlarmState.InBearbeitung))
+            throw new InvalidOperationException("Bitte zuerst die Bearbeitung übernehmen.");
         var step = db.WorkSteps.SingleOrDefault(x => x.Id == stepId && x.AlarmId == alarmId)
             ?? throw new KeyNotFoundException("Der Maßnahmenschritt wurde nicht gefunden.");
         if (step.State == StepState.Erledigt) return;
@@ -372,20 +390,21 @@ public sealed class SqliteStation : IStation
     {
         using var db = new StationDatabase(options);
         return db.Plans.AsNoTracking().OrderByDescending(x => x.Version).ThenBy(x => x.Kind).AsEnumerable()
-            .Select(x => new PlanTemplate(x.Id, x.Kind, x.Version, PlanBody.Parse(x.Body), x.Updated)).ToList();
+            .Select(x => new PlanTemplate(x.Id, x.Kind, x.Version, PlanBody.Parse(x.Body), x.Updated, x.ScopeAssetId)).ToList();
     }
 
-    public void SavePlan(Session admin, SignalKind kind, IReadOnlyList<PlanStep> steps)
+    public void SavePlan(Session admin, SignalKind kind, IReadOnlyList<PlanStep> steps, long? scopeAssetId = null)
     {
         RequireAdmin(admin);
         if (!Enum.IsDefined(kind)) throw new ArgumentException("Unbekannte Meldungsart.");
         if (steps.Count is < 1 or > 30) throw new ArgumentException("Ein Maßnahmenplan braucht 1 bis 30 Schritte.");
         using var db = new StationDatabase(options);
         using var tx = db.Database.BeginTransaction();
+        if (scopeAssetId is long scope) FindAsset(db, scope);
         var version = db.Plans.Where(x => x.Kind == kind).Select(x => (int?)x.Version).Max() ?? 0;
         db.Plans.Add(new PlanRow
         {
-            Kind = kind, Version = version + 1, Body = PlanBody.Write(steps), Updated = clock.GetUtcNow().ToUnixTimeMilliseconds()
+            ScopeAssetId = scopeAssetId, Kind = kind, Version = version + 1, Body = PlanBody.Write(steps), Updated = clock.GetUtcNow().ToUnixTimeMilliseconds()
         });
         Record(db, null, $"Maßnahmenplan {kind} Version {version + 1} gespeichert", admin.Name);
         db.SaveChanges();
@@ -395,7 +414,11 @@ public sealed class SqliteStation : IStation
     // Legt die Schritte der zum Eingang gültigen Planversion an. Ohne Plan bleibt die Bearbeitung ohne Schritte.
     private void CreateSteps(StationDatabase db, AlarmRow alarm)
     {
-        var plan = db.Plans.AsNoTracking().Where(x => x.Kind == alarm.Kind).OrderByDescending(x => x.Version).FirstOrDefault();
+        var byKind = db.Plans.AsNoTracking().Where(x => x.Kind == alarm.Kind).OrderByDescending(x => x.Version);
+        PlanRow? plan = null;
+        for (long? scope = alarm.AssetId; scope.HasValue && plan == null; scope = FindAsset(db, scope.Value).ParentId)
+            plan = byKind.FirstOrDefault(x => x.ScopeAssetId == scope);
+        plan ??= byKind.FirstOrDefault(x => x.ScopeAssetId == null);
         if (plan is null) return;
         alarm.PlanVersion = plan.Version;
         var now = clock.GetUtcNow();

@@ -10,7 +10,7 @@ public interface IStation
     void Rename(Session admin, long id, string name);
     StructurePlan PreviewStructure(IReadOnlyList<StructureNode> nodes);
     StructurePlan ImportStructure(Session admin, IReadOnlyList<StructureNode> nodes);
-    long Receive(SimulatedSignal signal);
+    long RecordReport(Session session, long assetId, SignalKind kind, IntakeChannel channel, string report);
     (int Open, int Active, int Emergency) Counts();
     IReadOnlyList<Alarm> Alarms(bool openOnly, long? beforeId = null, int count = 100);
     int OpenCount();
@@ -32,7 +32,7 @@ public interface IStation
     void CompleteStep(Session session, long alarmId, long stepId);
     void CompleteAlarm(Session session, long alarmId, string note);
     IReadOnlyList<PlanTemplate> Plans();
-    void SavePlan(Session admin, SignalKind kind, IReadOnlyList<PlanStep> steps);
+    void SavePlan(Session admin, SignalKind kind, IReadOnlyList<PlanStep> steps, long? scopeAssetId = null);
 
     // Administration: Einstellungen, Verlauf und Sicherung.
     IReadOnlyList<SettingEntry> Settings();

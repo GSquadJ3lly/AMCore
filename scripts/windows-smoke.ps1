@@ -71,6 +71,10 @@ function Select-Alarm {
     $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
 }
 
+if ($env:AMCORE_SMOKE_LICENSE) {
+    $null = New-Item -ItemType Directory -Path $env:AMCORE_DATA_DIR -Force
+    [IO.File]::WriteAllBytes((Join-Path $env:AMCORE_DATA_DIR 'firma.amlicense'), [Convert]::FromBase64String($env:AMCORE_SMOKE_LICENSE))
+}
 $testPassword = [Guid]::NewGuid().ToString()
 try {
     Open-Station
@@ -89,8 +93,9 @@ try {
     Click-Tab 'Operatormodul'
     $node = Wait-For { Find-Control $window 'Pruefwerk' ([Windows.Automation.ControlType]::TreeItem) } 'Gespeichertes Objekt'
     $node.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    Click-Tab 'Anlagensimulator'
-    Press ('Meldung ausl' + [char]0xF6 + 'sen')
+    Click-Tab 'Meldungsaufnahme'
+    Edit-Value 'Originalmeldung' 'Telefonische Meldung aus dem CI-Pruefablauf'
+    Press 'Meldung erfassen'
     Wait-Text 'Offen: 1'
     Click-Tab 'Operatormodul'
     Select-Alarm

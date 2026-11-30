@@ -13,6 +13,7 @@ public partial class MainWindow : Window
         DataContext = model;
         model.PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName == nameof(model.SessionText)) SessionToggle.IsChecked = string.IsNullOrEmpty(model.CurrentOperator);
             if (args.PropertyName == nameof(model.Password) && model.Password.Length == 0) PasswordInput.Clear();
             if (args.PropertyName == nameof(model.Confirmation) && model.Confirmation.Length == 0) ConfirmationInput.Clear();
         };
@@ -20,6 +21,8 @@ public partial class MainWindow : Window
     }
 
     private StationViewModel Model => (StationViewModel)DataContext;
+
+    private void OpenIntake(object sender, RoutedEventArgs e) => IntakePage.IsSelected = true;
 
     private void OnConfirmationChanged(object sender, RoutedEventArgs e) =>
         Model.Confirmation = ((System.Windows.Controls.PasswordBox)sender).Password;

@@ -1,145 +1,366 @@
-<Window x:Class="AMCore.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- xmlns:local="clr-namespace:AMCore.Desktop" Title="AMCore · Leitstelle" Width="1440" Height="860" MinWidth="1100" MinHeight="650" Background="#0F151B" Foreground="#E6EEF2" FontFamily="Segoe UI" WindowStartupLocation="CenterScreen">
- <Window.InputBindings><KeyBinding Key="F5" Command="{Binding RefreshCommand}"/></Window.InputBindings>
- <DockPanel IsEnabled="{Binding Available}">
-  <Border DockPanel.Dock="Top" Background="#151C23" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,12">
-   <DockPanel>
-    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-     <TextBox Width="160" Text="{Binding Account, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Konto" Margin="0,0,6,0"/>
-     <PasswordBox x:Name="PasswordInput" Width="140" PasswordChanged="OnPasswordChanged" AutomationProperties.Name="Kennwort" Margin="0,0,6,0"/>
-     <Button Content="{DynamicResource SignIn}" Command="{Binding SignInCommand}"/>
-     <Button Content="{DynamicResource SignOut}" Command="{Binding SignOutCommand}"/>
-     <TextBlock Text="{Binding SessionText}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{StaticResource Muted}"/>
-    </StackPanel>
-    <StackPanel Orientation="Horizontal">
-     <TextBlock Text="AMCore" FontSize="26" FontWeight="Bold" Foreground="{Binding AccentBrush}"/>
-     <Separator Margin="14,2"/>
-     <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding CompanyName}" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="{Binding WorkplaceName}" FontSize="11" Foreground="{StaticResource Muted}"/></StackPanel>
-    </StackPanel>
-   </DockPanel>
-  </Border>
-  <Expander DockPanel.Dock="Top" Header="Konto einrichten" AutomationProperties.Name="Konto einrichten" Margin="14,2">
-   <StackPanel Orientation="Horizontal" Margin="6"><TextBlock VerticalAlignment="Center" Text="Konto und Kennwort oben eingeben. Kennwort bestätigen:"/><PasswordBox x:Name="ConfirmationInput" Width="160" Margin="8,0" PasswordChanged="OnConfirmationChanged" AutomationProperties.Name="Kennwort bestätigen"/><Button Content="Kennwort festlegen" Command="{Binding SetupAccountCommand}"/></StackPanel>
-  </Expander>
-  <Border DockPanel.Dock="Bottom" Padding="16,8" Background="#151C23" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
-   <DockPanel>
-    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-     <TextBlock Text="{Binding EmergencyCount, StringFormat='Notfälle: {0}'}" Foreground="{StaticResource AlarmBrush}" FontWeight="SemiBold" Margin="0,0,16,0"/>
-     <TextBlock Text="{Binding ActiveCount, StringFormat='In Bearbeitung: {0}'}" Foreground="{StaticResource WarnBrush}" Margin="0,0,16,0"/>
-     <TextBlock Text="{Binding OpenCount, StringFormat='Offen: {0}'}" FontWeight="SemiBold"/>
-    </StackPanel>
-    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-   </DockPanel>
-  </Border>
-  <TabControl SelectedIndex="0" Background="Transparent" BorderThickness="0">
-   <TabItem Header="{DynamicResource Desk}">
-    <Grid Margin="12">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="230" MinWidth="180"/><ColumnDefinition Width="5"/><ColumnDefinition Width="*" MinWidth="380"/><ColumnDefinition Width="5"/><ColumnDefinition Width="380" MinWidth="300"/></Grid.ColumnDefinitions>
-     <Border Style="{StaticResource Panel}" Padding="0">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:AMCore.Desktop" x:Class="AMCore.Desktop.MainWindow" Title="AMCore · Leitstelle" Width="1440" Height="860" MinWidth="1100" MinHeight="650" Background="#0F151B" Foreground="#E6EEF2" FontFamily="Segoe UI" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolVisibility"/>
+    <CollectionViewSource x:Key="StackByKind" Source="{Binding Stack}"><CollectionViewSource.GroupDescriptions>
+      <PropertyGroupDescription PropertyName="Kind"/>
+    </CollectionViewSource.GroupDescriptions></CollectionViewSource>
+  </Window.Resources>
+  <Window.InputBindings>
+    <KeyBinding Key="F5" Command="{Binding RefreshCommand}"/>
+  </Window.InputBindings>
+  <DockPanel IsEnabled="{Binding Available}">
+    <Border DockPanel.Dock="Top" Background="#151C23" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,12">
       <DockPanel>
-       <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Tree}" FontWeight="SemiBold" Margin="12,12,12,8"/>
-       <TreeView ItemsSource="{Binding Roots}" SelectedItemChanged="SelectNode" AutomationProperties.Name="Anlagenbaum" Background="Transparent" BorderThickness="0" Margin="4">
-        <TreeView.ItemContainerStyle><Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}"><Setter Property="AutomationProperties.Name" Value="{Binding Asset.Name}"/><Setter Property="IsExpanded" Value="{Binding Expanded, Mode=TwoWay}"/><Setter Property="IsSelected" Value="{Binding Selected, Mode=TwoWay}"/></Style></TreeView.ItemContainerStyle>
-        <TreeView.ItemTemplate><HierarchicalDataTemplate DataType="{x:Type local:TreeItem}" ItemsSource="{Binding Children}"><TextBlock Text="{Binding Asset.Name}" ToolTip="{Binding Asset.Kind}"/></HierarchicalDataTemplate></TreeView.ItemTemplate>
-       </TreeView>
-      </DockPanel>
-     </Border>
-     <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
-     <Border Grid.Column="2" Style="{StaticResource Panel}"><DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="Alarmstapel" Style="{StaticResource Heading}"/>
-      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-       <TextBox Width="200" Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Alarmfilter" ToolTip="Objekt oder Meldungsart filtern"/>
-       <CheckBox Content="Nur Notfälle" IsChecked="{Binding ShowEmergenciesOnly}" VerticalAlignment="Center" Margin="10,0,0,0"/>
-      </StackPanel>
-      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
-       <Button Content="{DynamicResource Refresh}" Command="{Binding RefreshCommand}"/>
-       <Button Content="{DynamicResource More}" Command="{Binding MoreCommand}" CommandParameter="open"/>
-      </StackPanel>
-      <DataGrid ItemsSource="{Binding Stack}" SelectedItem="{Binding SelectedAlarm}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
-       <DataGrid.Columns>
-        <DataGridTextColumn Header="Nr." Binding="{Binding Id}" Width="50"/>
-        <DataGridTextColumn Header="Eingang" Binding="{Binding LocalTime, StringFormat=HH:mm:ss}" Width="80"/>
-        <DataGridTextColumn Header="Prio" Binding="{Binding Priority}" Width="100"/>
-        <DataGridTextColumn Header="Meldung" Binding="{Binding Kind}" Width="90"/>
-        <DataGridTextColumn Header="Objekt" Binding="{Binding SourcePath}" Width="*"/>
-       </DataGrid.Columns>
-      </DataGrid>
-     </DockPanel></Border>
-     <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
-     <Border Grid.Column="4" Style="{StaticResource Panel}">
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-       <StackPanel>
-        <TextBlock Text="Bearbeitung" Style="{StaticResource Heading}"/>
-        <TextBlock Text="{Binding DetailTitle}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,10"/>
-        <WrapPanel Margin="0,0,0,8">
-         <Button Content="{DynamicResource TakeWork}" Command="{Binding BeginWorkCommand}"/>
-         <Button Content="{DynamicResource Finish}" Command="{Binding CompleteAlarmCommand}"/>
-        </WrapPanel>
-        <TextBlock Text="{DynamicResource Steps}" Style="{StaticResource Caption}"/>
-        <ItemsControl ItemsSource="{Binding Detail.Steps}">
-         <ItemsControl.ItemTemplate><DataTemplate>
-          <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,6">
-           <DockPanel>
-            <Button DockPanel.Dock="Right" Content="{DynamicResource DoStep}" Command="{Binding DataContext.CompleteStepCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Id}"/>
-            <StackPanel>
-             <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
-             <TextBlock Text="{Binding LocalDue, StringFormat='Frist: {0:dd.MM.yyyy HH:mm}'}" Foreground="{StaticResource Muted}" FontSize="11"/>
-             <TextBlock Text="{Binding StateText}" Foreground="{StaticResource Accent}" FontSize="11"/>
-            </StackPanel>
-           </DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="{Binding SessionText}" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#ACC1CF"/>
+          <ToggleButton x:Name="SessionToggle" Content="Benutzersitzung" IsChecked="True" Padding="12,6"/>
+          <Button Content="Neue Meldung" Click="OpenIntake" Margin="12,0,0,0" Padding="16,6" Background="#215450" Foreground="White"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <Border Background="#268B83" CornerRadius="3" Padding="7" Margin="0,0,9,0">
+            <Path Width="19" Height="17" Stretch="Fill" Fill="White" Data="M0,24 L12,0 H18 L6,24 Z M12,24 L19,10 L27,24 H21 L19,20 L17,24 Z"/>
           </Border>
-         </DataTemplate></ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBlock Text="{DynamicResource Note}" Style="{StaticResource Caption}"/>
-        <TextBox Text="{Binding NoteText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="70" TextWrapping="Wrap" AutomationProperties.Name="Notiz"/>
-        <Button Content="{DynamicResource AddNote}" Command="{Binding AddNoteCommand}" HorizontalAlignment="Left"/>
-        <TextBlock Text="Verlauf" Style="{StaticResource Caption}"/>
-        <TextBox Text="{Binding Detail.Notes, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MinHeight="80" Background="#10181E"/>
-       </StackPanel>
-      </ScrollViewer>
-     </Border>
+          <TextBlock Text="AMCore" FontSize="23" FontWeight="Bold" Foreground="{Binding AccentBrush}"/>
+          <Separator Margin="14,2"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding WorkplaceName}" FontSize="15" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding Source={x:Static local:App.LicenseHolder}}" FontSize="11" Foreground="{StaticResource Muted}"/>
+          </StackPanel>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Border DockPanel.Dock="Top" Background="#192731" Padding="16,5" Visibility="{Binding IsChecked, ElementName=SessionToggle, Converter={StaticResource BoolVisibility}}">
+      <StackPanel>        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBox Width="160" Text="{Binding Account, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Konto" Margin="0,0,6,0"/>
+          <PasswordBox x:Name="PasswordInput" Width="140" PasswordChanged="OnPasswordChanged" AutomationProperties.Name="Kennwort" Margin="0,0,6,0"/>
+          <Button Content="{DynamicResource SignIn}" Command="{Binding SignInCommand}"/>
+          <Button Content="{DynamicResource SignOut}" Command="{Binding SignOutCommand}"/>
+
+        </StackPanel>    <Expander DockPanel.Dock="Top" Header="Konto einrichten" AutomationProperties.Name="Konto einrichten" Margin="14,2">
+      <StackPanel Orientation="Horizontal" Margin="6">
+        <TextBlock VerticalAlignment="Center" Text="Konto und Kennwort oben eingeben. Kennwort bestätigen:"/>
+        <PasswordBox x:Name="ConfirmationInput" Width="160" Margin="8,0" PasswordChanged="OnConfirmationChanged" AutomationProperties.Name="Kennwort bestätigen"/>
+        <Button Content="Kennwort festlegen" Command="{Binding SetupAccountCommand}"/>
+      </StackPanel>
+    </Expander></StackPanel></Border>
+    <Border DockPanel.Dock="Bottom" Padding="16,8" Background="#151C23" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <TextBlock Text="{Binding EmergencyCount, StringFormat='Notfälle: {0}'}" Foreground="{StaticResource AlarmBrush}" FontWeight="SemiBold" Margin="0,0,16,0"/>
+          <TextBlock Text="{Binding ActiveCount, StringFormat='In Bearbeitung: {0}'}" Foreground="{StaticResource WarnBrush}" Margin="0,0,16,0"/>
+          <TextBlock Text="{Binding OpenCount, StringFormat='Offen: {0}'}" FontWeight="SemiBold"/>
+        </StackPanel>
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      </DockPanel>
+    </Border>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="215" MinWidth="150" MaxWidth="390"/>
+        <ColumnDefinition Width="4"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Panel}" Padding="0">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="OBJEKTVERZEICHNIS" FontSize="11" FontWeight="Bold" Foreground="#9DB5C3" Margin="14,16,12,12"/>
+          <TreeView ItemsSource="{Binding Roots}" SelectedItemChanged="SelectNode" AutomationProperties.Name="Anlagenbaum" Background="Transparent" BorderThickness="0" Margin="4">
+            <TreeView.ItemContainerStyle>
+              <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Asset.Name}"/>
+                <Setter Property="IsExpanded" Value="{Binding Expanded, Mode=TwoWay}"/>
+                <Setter Property="IsSelected" Value="{Binding Selected, Mode=TwoWay}"/>
+              </Style>
+            </TreeView.ItemContainerStyle>
+            <TreeView.ItemTemplate>
+              <HierarchicalDataTemplate DataType="{x:Type local:TreeItem}" ItemsSource="{Binding Children}">
+                <StackPanel Orientation="Horizontal" Margin="0,3">
+                  <TextBlock Text="" FontFamily="Segoe MDL2 Assets" Foreground="#8AB3C6" Margin="0,0,7,0"/>
+                  <TextBlock Text="{Binding Asset.Name}" ToolTip="{Binding Asset.Kind}"/>
+                </StackPanel>
+              </HierarchicalDataTemplate>
+            </TreeView.ItemTemplate>
+          </TreeView>
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="#344751"/>
+      <TabControl Grid.Column="2" SelectedIndex="0" Background="Transparent" BorderThickness="0">
+        <TabItem Header="{DynamicResource Desk}">
+          <Grid Margin="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" MinWidth="380"/>
+              <ColumnDefinition Width="5"/>
+              <ColumnDefinition Width="380" MinWidth="300"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource Panel}">
+              <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding OpenCount, StringFormat='{}{0} offen'}" VerticalAlignment="Center" Foreground="#9FDCD6"/>
+                  <TextBlock Text="Meldungseingang" FontWeight="SemiBold" FontSize="22"/>
+                </DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                  <TextBox Width="175" Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Alarmfilter" ToolTip="Objekt oder Meldungsart filtern"/>
+                  <CheckBox Content="Nur Notfälle" IsChecked="{Binding ShowEmergenciesOnly}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+                  <Button Content="{DynamicResource Refresh}" Command="{Binding RefreshCommand}"/>
+                  <Button Content="{DynamicResource More}" Command="{Binding MoreCommand}" CommandParameter="open"/>
+                </StackPanel>
+                <Border DockPanel.Dock="Bottom" Background="#182732" Padding="10,7" Margin="0,6,0,0">
+                  <StackPanel>
+                    <TextBlock Text="LETZTE JOURNALAKTION" FontSize="10" Foreground="#A2BBC8"/>
+                    <TextBlock Text="{Binding LastAction}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                </Border>
+                <DataGrid ItemsSource="{Binding Source={StaticResource StackByKind}}" VirtualizingPanel.IsVirtualizingWhenGrouping="True" SelectedItem="{Binding SelectedAlarm}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                  <DataGrid.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate>
+                    <Border Background="#233847" Padding="8,3"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Text="{Binding ItemCount, StringFormat='  ({0})'}" Foreground="#A5BCC9"/></StackPanel></Border>
+                  </DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></DataGrid.GroupStyle>
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="Nr." Binding="{Binding Id}" Width="50"/>
+                    <DataGridTextColumn Header="Eingang" Binding="{Binding LocalTime, StringFormat=HH:mm:ss}" Width="80"/>
+                    <DataGridTemplateColumn Header="Priorität" Width="101" SortMemberPath="Priority">
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="4" Margin="2,2,6,2">
+                              <Border.Style>
+                                <Style TargetType="Border">
+                                  <Setter Property="Background" Value="#76ADC8"/>
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Priority}" Value="Notfall">
+                                      <Setter Property="Background" Value="#FF737C"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Priority}" Value="Alarm">
+                                      <Setter Property="Background" Value="#FFAA69"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Priority}" Value="Betriebsstörung">
+                                      <Setter Property="Background" Value="#E6C76C"/>
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </Border.Style>
+                            </Border>
+                            <TextBlock Text="{Binding Priority}"/>
+                          </StackPanel>
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Meldung" Binding="{Binding Kind}" Width="90"/>
+                    <DataGridTextColumn Header="Objekt" Binding="{Binding SourcePath}" Width="*"/>
+                  </DataGrid.Columns>
+                </DataGrid>
+              </DockPanel>
+            </Border>
+            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
+            <Border Grid.Column="2" Style="{StaticResource Panel}">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                  <TextBlock Text="Vorgangsbearbeitung" Style="{StaticResource Heading}"/>
+                  <TextBlock Text="{Binding DetailTitle}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                  <Border Padding="10" Background="#192B36" Margin="0,0,0,9">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Detail.Alarm.Channel, StringFormat='Eingang über {0}', FallbackValue=Keine Meldung ausgewählt}" Foreground="#9CCFCC"/>
+                      <TextBlock Text="{Binding Detail.Alarm.Report}" TextWrapping="Wrap" Margin="0,4"/>
+                      <TextBlock Text="{Binding Detail.StateText}"/>
+                    <TextBlock Text="{Binding Detail.Alarm.LocalTime, StringFormat='Eingang: {0:dd.MM.yyyy HH:mm:ss}'}" Foreground="#A9BDC9"/>
+                    <TextBlock Text="{Binding Detail.PlanVersion, StringFormat='Planversion: {0}'}" Foreground="#A9BDC9"/>
+                    </StackPanel>
+                  </Border>
+                  <WrapPanel Margin="0,0,0,8">
+                    <Button Content="{DynamicResource TakeWork}" Command="{Binding BeginWorkCommand}"/>
+                    <Button Content="{DynamicResource Finish}" Command="{Binding CompleteAlarmCommand}"/>
+                  </WrapPanel>
+                  <TextBlock Text="{DynamicResource Steps}" Style="{StaticResource Caption}"/>
+                  <ItemsControl ItemsSource="{Binding Detail.Steps}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,6">
+                          <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{DynamicResource DoStep}" Command="{Binding DataContext.CompleteStepCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Id}"/>
+                            <StackPanel>
+                              <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                              <TextBlock Text="{Binding LocalDue, StringFormat='Frist: {0:dd.MM.yyyy HH:mm}'}" Foreground="{StaticResource Muted}" FontSize="11"/>
+                              <TextBlock Text="{Binding StateText}" Foreground="{StaticResource Accent}" FontSize="11"/>
+                            </StackPanel>
+                          </DockPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{DynamicResource Note}" Style="{StaticResource Caption}"/>
+                  <TextBox Text="{Binding NoteText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="70" TextWrapping="Wrap" AutomationProperties.Name="Notiz"/>
+                  <Button Content="{DynamicResource AddNote}" Command="{Binding AddNoteCommand}" HorizontalAlignment="Left"/>
+                  <TextBlock Text="Einsatzprotokoll" Style="{StaticResource Caption}"/>
+                  <ItemsControl ItemsSource="{Binding Detail.Protocol}"><ItemsControl.ItemTemplate><DataTemplate>
+                    <Border BorderBrush="#334855" BorderThickness="0,0,0,1" Padding="0,5"><StackPanel>
+                      <TextBlock Foreground="#9AB1BF"><Run Text="{Binding LocalTime, Mode=OneWay, StringFormat=dd.MM. HH:mm:ss}"/>  <Run Text="{Binding Actor, Mode=OneWay}"/></TextBlock>
+                      <TextBlock Text="{Binding Action}" TextWrapping="Wrap"/>
+                    </StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </TabItem>
+        <TabItem Header="{DynamicResource Objects}">
+          <DockPanel Margin="18">
+            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Objects}" Style="{StaticResource Heading}"/>
+            <StackPanel MaxWidth="490" HorizontalAlignment="Left">
+              <TextBlock Text="{DynamicResource Selected}" Style="{StaticResource Caption}"/>
+              <TextBlock Text="{Binding Source}"/>
+              <TextBlock Text="{DynamicResource Next}" Style="{StaticResource Caption}"/>
+              <TextBlock Text="{Binding ChildLabel}"/>
+              <TextBlock Text="{DynamicResource Name}" Style="{StaticResource Caption}"/>
+              <TextBox Text="{Binding InputName, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="Objektname" Padding="7"/>
+              <WrapPanel Margin="0,10,0,0">
+                <Button Content="{DynamicResource Root}" Command="{Binding AddRootCommand}"/>
+                <Button Content="{DynamicResource Child}" Command="{Binding AddChildCommand}"/>
+                <Button Content="{DynamicResource Rename}" Command="{Binding RenameCommand}"/>
+              </WrapPanel>
+            </StackPanel>
+          </DockPanel>
+        </TabItem>
+        <TabItem x:Name="IntakePage" Header="Meldungsaufnahme">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="580" HorizontalAlignment="Left" Margin="24">
+              <TextBlock Text="Meldung erfassen" Style="{StaticResource Heading}"/>
+              <TextBlock Text="Objekt im Verzeichnis" Style="{StaticResource Caption}"/>
+              <TextBlock Text="{Binding Source}" FontWeight="SemiBold"/>
+              <TextBlock Text="Eingangskanal" Style="{StaticResource Caption}"/>
+              <ComboBox ItemsSource="{Binding Channels}" SelectedItem="{Binding Channel}" AutomationProperties.Name="Eingangskanal"/>
+              <TextBlock Text="Meldungsart" Style="{StaticResource Caption}"/>
+              <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SignalKind}" AutomationProperties.Name="Meldungsart"/>
+              <TextBlock Text="Originalmeldung" Style="{StaticResource Caption}"/>
+              <TextBox Width="440" Height="100" MaxLength="2000" TextWrapping="Wrap" AcceptsReturn="True" Text="{Binding Report, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Originalmeldung"/>
+              <Button Margin="0,14,0,0" HorizontalAlignment="Left" Content="Meldung erfassen" Command="{Binding RecordReportCommand}"/>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="{DynamicResource History}">
+          <DockPanel Margin="18">
+            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource History}" Style="{StaticResource Heading}"/>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+              <Button Content="{DynamicResource More}" Command="{Binding MoreCommand}" CommandParameter="history"/>
+            </StackPanel>
+            <DataGrid ItemsSource="{Binding History}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Nr." Binding="{Binding Id}" Width="58"/>
+                <DataGridTextColumn Header="Eingang (lokal)" Binding="{Binding LocalTime, StringFormat=dd.MM.yyyy HH:mm:ss}" Width="154"/>
+                <DataGridTextColumn Header="Priorität" Binding="{Binding Priority}" Width="112"/>
+                <DataGridTextColumn Header="Meldung" Binding="{Binding Kind}" Width="98"/>
+                <DataGridTextColumn Header="Objektpfad bei Eingang" Binding="{Binding SourcePath}" Width="*"/>
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="80"/>
+                <DataGridTextColumn Header="Bearbeiter" Binding="{Binding Operator}" Width="90"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+        </TabItem>
+        <TabItem Header="{DynamicResource Journal}">
+          <DockPanel Margin="18">
+            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Journal}" Style="{StaticResource Heading}"/>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+              <Button Content="{DynamicResource More}" Command="{Binding MoreCommand}" CommandParameter="journal"/>
+            </StackPanel>
+            <DataGrid ItemsSource="{Binding Journal}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Zeitpunkt (lokal)" Binding="{Binding LocalTime, StringFormat=dd.MM.yyyy HH:mm:ss}" Width="154"/>
+                <DataGridTextColumn Header="Meldung" Binding="{Binding AlarmId}" Width="80"/>
+                <DataGridTextColumn Header="Aktion" Binding="{Binding Action}" Width="*"/>
+                <DataGridTextColumn Header="Bearbeiter" Binding="{Binding Actor}" Width="145"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+        </TabItem>
+        <TabItem Header="{DynamicResource Structure}">
+          <DockPanel Margin="18">
+            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Structure}" Style="{StaticResource Heading}"/>
+            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="{DynamicResource StructureHint}" Margin="0,0,0,10"/>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <Button Content="{DynamicResource ExportStructure}" Click="OnExportStructure"/>
+              <Button Content="{DynamicResource CheckFile}" Click="OnPreviewStructure"/>
+              <Button Content="{DynamicResource ApplyImport}" Command="{Binding ApplyImportCommand}"/>
+            </WrapPanel>
+            <TextBox Text="{Binding ImportSummary, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Prüfbericht Struktur" Padding="8"/>
+          </DockPanel>
+        </TabItem>
+        <TabItem Header="{DynamicResource Admin}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="18">
+              <TextBlock Text="{DynamicResource Admin}" Style="{StaticResource Heading}"/>
+              <TextBlock Text="Nur für Administratoren. Der erste Start legt ein lokales Administratorkonto für das angemeldete Windows-Konto an." TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,12"/>
+              <TextBlock Text="Arbeitsplatz" FontWeight="SemiBold"/>
+              <TextBlock Text="Betrieb" Style="{StaticResource Caption}"/>
+              <TextBox Text="{Binding CompanyName, UpdateSourceTrigger=PropertyChanged}" MaxLength="100"/>
+              <TextBlock Text="Arbeitsplatzname" Style="{StaticResource Caption}"/>
+              <TextBox Text="{Binding WorkplaceName, UpdateSourceTrigger=PropertyChanged}" MaxLength="100"/>
+              <TextBlock Text="Akzent (petrol, blau, bernstein)" Style="{StaticResource Caption}"/>
+              <TextBox Text="{Binding AccentKey, UpdateSourceTrigger=PropertyChanged}" MaxLength="20"/>
+              <TextBlock Text="Aktualisierung in Sekunden (0 = aus)" Style="{StaticResource Caption}"/>
+              <TextBox Text="{Binding RefreshSeconds, UpdateSourceTrigger=PropertyChanged}" MaxLength="3"/>
+              <CheckBox Content="Akustische Signalisierung" IsChecked="{Binding AudioEnabled}" Margin="0,10,0,0"/>
+              <CheckBox Content="Kompakte Darstellung" IsChecked="{Binding CompactMode}" Margin="0,4,0,0"/>
+              <WrapPanel Margin="0,10,0,0">
+                <Button Content="{DynamicResource SaveSettings}" Command="{Binding SaveSettingsCommand}"/>
+                <Button Content="{DynamicResource Backup}" Click="OnBackup"/>
+              </WrapPanel>
+              <Separator Margin="0,16"/>
+              <TextBlock Text="Maßnahmenpläne" FontWeight="SemiBold"/>
+              <TextBlock Text="{DynamicResource PlanText}" Style="{StaticResource Caption}"/>
+              <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding PlanKind}" HorizontalAlignment="Left" MinWidth="160"/>
+              <CheckBox Margin="0,8,0,0" Content="Für Auswahl im Objektverzeichnis und deren Unterobjekte" IsChecked="{Binding ScopedPlan}"/>
+              <TextBox Text="{Binding PlanText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="110" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              <Button Content="{DynamicResource SavePlan}" Command="{Binding SavePlanCommand}" HorizontalAlignment="Left"/>
+              <DataGrid ItemsSource="{Binding Plans}" AutoGenerateColumns="False" IsReadOnly="True" Height="150" Margin="0,10,0,0">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Objekt-ID" Binding="{Binding ScopeAssetId, TargetNullValue=Alle}" Width="80"/>
+                  <DataGridTextColumn Header="Meldungsart" Binding="{Binding Kind}" Width="*"/>
+                  <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="80"/>
+                  <DataGridTextColumn Header="Schritte" Binding="{Binding Steps.Count}" Width="80"/>
+                </DataGrid.Columns>
+              </DataGrid>
+              <Separator Margin="0,16"/>
+              <TextBlock Text="Benutzer" FontWeight="SemiBold"/>
+              <WrapPanel Margin="0,8,0,0">
+                <TextBox Width="160" Text="{Binding NewAccount, UpdateSourceTrigger=PropertyChanged}" ToolTip="{DynamicResource Account}"/>
+                <PasswordBox Width="160" PasswordChanged="OnNewPasswordChanged" ToolTip="{DynamicResource Password}"/>
+                <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding NewRole}" MinWidth="140"/>
+                <Button Content="{DynamicResource NewUser}" Command="{Binding CreateUserCommand}"/>
+              </WrapPanel>
+              <DataGrid ItemsSource="{Binding Users}" AutoGenerateColumns="False" IsReadOnly="True" Height="140" Margin="0,10,0,0">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Konto" Binding="{Binding Name}" Width="*"/>
+                  <DataGridTextColumn Header="Rolle" Binding="{Binding Role}" Width="160"/>
+                </DataGrid.Columns>
+              </DataGrid>
+              <WrapPanel Margin="0,8,0,0">
+                <TextBox Width="200" Text="{Binding SelectedUser, UpdateSourceTrigger=PropertyChanged}" ToolTip="Konto für Rollenwechsel"/>
+                <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" MinWidth="140"/>
+                <Button Content="{DynamicResource ApplyRole}" Command="{Binding ApplyRoleCommand}"/>
+              </WrapPanel>
+              <Separator Margin="0,16"/>
+              <TextBlock Text="Verwaltungsjournal" FontWeight="SemiBold"/>
+              <DataGrid ItemsSource="{Binding Audit}" AutoGenerateColumns="False" IsReadOnly="True" Height="160" Margin="0,8,0,0">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Zeit" Binding="{Binding LocalTime, StringFormat=dd.MM.yyyy HH:mm:ss}" Width="160"/>
+                  <DataGridTextColumn Header="Aktion" Binding="{Binding Action}" Width="*"/>
+                  <DataGridTextColumn Header="Bearbeiter" Binding="{Binding Actor}" Width="140"/>
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="{DynamicResource Update}">
+          <DockPanel x:Name="UpdatePanel" Margin="18">
+            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Update}" Style="{StaticResource Heading}"/>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding CurrentVersionText}" Margin="0,0,0,10"/>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <Button Content="{DynamicResource CheckUpdate}" Command="{Binding CheckCommand}"/>
+              <Button Content="{DynamicResource InstallUpdate}" Command="{Binding InstallCommand}"/>
+              <Button Content="{DynamicResource ReleasesLink}" Click="OnOpenReleases"/>
+            </WrapPanel>
+            <ProgressBar DockPanel.Dock="Top" Height="8" Maximum="1" Value="{Binding DownloadFraction, Mode=OneWay}" Margin="0,0,0,10"/>
+            <TextBox Text="{Binding Message, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Updatestatus" Padding="8"/>
+          </DockPanel>
+        </TabItem>
+      </TabControl>
     </Grid>
-   </TabItem>
-   <TabItem Header="{DynamicResource Objects}"><DockPanel Margin="18"><TextBlock DockPanel.Dock="Top" Text="{DynamicResource Objects}" Style="{StaticResource Heading}"/><StackPanel MaxWidth="490" HorizontalAlignment="Left"><TextBlock Text="{DynamicResource Selected}" Style="{StaticResource Caption}"/><TextBlock Text="{Binding Source}"/><TextBlock Text="{DynamicResource Next}" Style="{StaticResource Caption}"/><TextBlock Text="{Binding ChildLabel}"/><TextBlock Text="{DynamicResource Name}" Style="{StaticResource Caption}"/><TextBox Text="{Binding InputName, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="Objektname" Padding="7"/><WrapPanel Margin="0,10,0,0"><Button Content="{DynamicResource Root}" Command="{Binding AddRootCommand}"/><Button Content="{DynamicResource Child}" Command="{Binding AddChildCommand}"/><Button Content="{DynamicResource Rename}" Command="{Binding RenameCommand}"/></WrapPanel></StackPanel></DockPanel></TabItem>
-   <TabItem Header="{DynamicResource Simulator}"><DockPanel Margin="18"><TextBlock DockPanel.Dock="Top" Text="{DynamicResource Simulator}" Style="{StaticResource Heading}"/><StackPanel Width="300" HorizontalAlignment="Left"><TextBlock Text="{DynamicResource Selected}" Style="{StaticResource Caption}"/><TextBlock Text="{Binding Source}"/><TextBlock Text="{DynamicResource Type}" Style="{StaticResource Caption}"/><ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SignalKind}" AutomationProperties.Name="Meldungsart"/><StackPanel HorizontalAlignment="Left" Margin="0,12,0,0"><Button Content="{DynamicResource Generate}" Command="{Binding SimulateCommand}"/></StackPanel></StackPanel></DockPanel></TabItem>
-   <TabItem Header="{DynamicResource History}"><DockPanel Margin="18"><TextBlock DockPanel.Dock="Top" Text="{DynamicResource History}" Style="{StaticResource Heading}"/><StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"><Button Content="{DynamicResource More}" Command="{Binding MoreCommand}" CommandParameter="history"/></StackPanel><DataGrid ItemsSource="{Binding History}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"><DataGrid.Columns><DataGridTextColumn Header="Nr." Binding="{Binding Id}" Width="58"/><DataGridTextColumn Header="Eingang (lokal)" Binding="{Binding LocalTime, StringFormat=dd.MM.yyyy HH:mm:ss}" Width="154"/><DataGridTextColumn Header="Priorität" Binding="{Binding Priority}" Width="112"/><DataGridTextColumn Header="Meldung" Binding="{Binding Kind}" Width="98"/><DataGridTextColumn Header="Objektpfad bei Eingang" Binding="{Binding SourcePath}" Width="*"/><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="80"/><DataGridTextColumn Header="Bearbeiter" Binding="{Binding Operator}" Width="90"/></DataGrid.Columns></DataGrid></DockPanel></TabItem>
-   <TabItem Header="{DynamicResource Journal}"><DockPanel Margin="18"><TextBlock DockPanel.Dock="Top" Text="{DynamicResource Journal}" Style="{StaticResource Heading}"/><StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"><Button Content="{DynamicResource More}" Command="{Binding MoreCommand}" CommandParameter="journal"/></StackPanel><DataGrid ItemsSource="{Binding Journal}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"><DataGrid.Columns><DataGridTextColumn Header="Zeitpunkt (lokal)" Binding="{Binding LocalTime, StringFormat=dd.MM.yyyy HH:mm:ss}" Width="154"/><DataGridTextColumn Header="Meldung" Binding="{Binding AlarmId}" Width="80"/><DataGridTextColumn Header="Aktion" Binding="{Binding Action}" Width="*"/><DataGridTextColumn Header="Bearbeiter" Binding="{Binding Actor}" Width="145"/></DataGrid.Columns></DataGrid></DockPanel></TabItem>
-   <TabItem Header="{DynamicResource Structure}"><DockPanel Margin="18"><TextBlock DockPanel.Dock="Top" Text="{DynamicResource Structure}" Style="{StaticResource Heading}"/><TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="{DynamicResource StructureHint}" Margin="0,0,0,10"/><WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10"><Button Content="{DynamicResource ExportStructure}" Click="OnExportStructure"/><Button Content="{DynamicResource CheckFile}" Click="OnPreviewStructure"/><Button Content="{DynamicResource ApplyImport}" Command="{Binding ApplyImportCommand}"/></WrapPanel><TextBox Text="{Binding ImportSummary, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Prüfbericht Struktur" Padding="8"/></DockPanel></TabItem>
-   <TabItem Header="{DynamicResource Admin}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="18">
-     <TextBlock Text="{DynamicResource Admin}" Style="{StaticResource Heading}"/>
-     <TextBlock Text="Nur für Administratoren. Der erste Start legt ein lokales Administratorkonto für das angemeldete Windows-Konto an." TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,12"/>
-     <TextBlock Text="Arbeitsplatz" FontWeight="SemiBold"/>
-     <TextBlock Text="Betrieb" Style="{StaticResource Caption}"/><TextBox Text="{Binding CompanyName, UpdateSourceTrigger=PropertyChanged}" MaxLength="100"/>
-     <TextBlock Text="Arbeitsplatzname" Style="{StaticResource Caption}"/><TextBox Text="{Binding WorkplaceName, UpdateSourceTrigger=PropertyChanged}" MaxLength="100"/>
-     <TextBlock Text="Akzent (petrol, blau, bernstein)" Style="{StaticResource Caption}"/><TextBox Text="{Binding AccentKey, UpdateSourceTrigger=PropertyChanged}" MaxLength="20"/>
-     <TextBlock Text="Aktualisierung in Sekunden (0 = aus)" Style="{StaticResource Caption}"/><TextBox Text="{Binding RefreshSeconds, UpdateSourceTrigger=PropertyChanged}" MaxLength="3"/>
-     <CheckBox Content="Akustische Signalisierung" IsChecked="{Binding AudioEnabled}" Margin="0,10,0,0"/>
-     <CheckBox Content="Kompakte Darstellung" IsChecked="{Binding CompactMode}" Margin="0,4,0,0"/>
-     <WrapPanel Margin="0,10,0,0"><Button Content="{DynamicResource SaveSettings}" Command="{Binding SaveSettingsCommand}"/><Button Content="{DynamicResource Backup}" Click="OnBackup"/></WrapPanel>
-     <Separator Margin="0,16"/>
-     <TextBlock Text="Maßnahmenpläne" FontWeight="SemiBold"/>
-     <TextBlock Text="{DynamicResource PlanText}" Style="{StaticResource Caption}"/>
-     <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding PlanKind}" HorizontalAlignment="Left" MinWidth="160"/>
-     <TextBox Text="{Binding PlanText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="110" TextWrapping="Wrap" Margin="0,8,0,0"/>
-     <Button Content="{DynamicResource SavePlan}" Command="{Binding SavePlanCommand}" HorizontalAlignment="Left"/>
-     <DataGrid ItemsSource="{Binding Plans}" AutoGenerateColumns="False" IsReadOnly="True" Height="150" Margin="0,10,0,0"><DataGrid.Columns><DataGridTextColumn Header="Meldungsart" Binding="{Binding Kind}" Width="*"/><DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="80"/><DataGridTextColumn Header="Schritte" Binding="{Binding Steps.Count}" Width="80"/></DataGrid.Columns></DataGrid>
-     <Separator Margin="0,16"/>
-     <TextBlock Text="Benutzer" FontWeight="SemiBold"/>
-     <WrapPanel Margin="0,8,0,0">
-      <TextBox Width="160" Text="{Binding NewAccount, UpdateSourceTrigger=PropertyChanged}" ToolTip="{DynamicResource Account}"/>
-      <PasswordBox Width="160" PasswordChanged="OnNewPasswordChanged" ToolTip="{DynamicResource Password}"/>
-      <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding NewRole}" MinWidth="140"/>
-      <Button Content="{DynamicResource NewUser}" Command="{Binding CreateUserCommand}"/>
-     </WrapPanel>
-     <DataGrid ItemsSource="{Binding Users}" AutoGenerateColumns="False" IsReadOnly="True" Height="140" Margin="0,10,0,0"><DataGrid.Columns><DataGridTextColumn Header="Konto" Binding="{Binding Name}" Width="*"/><DataGridTextColumn Header="Rolle" Binding="{Binding Role}" Width="160"/></DataGrid.Columns></DataGrid>
-     <WrapPanel Margin="0,8,0,0"><TextBox Width="200" Text="{Binding SelectedUser, UpdateSourceTrigger=PropertyChanged}" ToolTip="Konto für Rollenwechsel"/><ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" MinWidth="140"/><Button Content="{DynamicResource ApplyRole}" Command="{Binding ApplyRoleCommand}"/></WrapPanel>
-     <Separator Margin="0,16"/>
-     <TextBlock Text="Verwaltungsjournal" FontWeight="SemiBold"/>
-     <DataGrid ItemsSource="{Binding Audit}" AutoGenerateColumns="False" IsReadOnly="True" Height="160" Margin="0,8,0,0"><DataGrid.Columns><DataGridTextColumn Header="Zeit" Binding="{Binding LocalTime, StringFormat=dd.MM.yyyy HH:mm:ss}" Width="160"/><DataGridTextColumn Header="Aktion" Binding="{Binding Action}" Width="*"/><DataGridTextColumn Header="Bearbeiter" Binding="{Binding Actor}" Width="140"/></DataGrid.Columns></DataGrid>
-    </StackPanel></ScrollViewer>
-   </TabItem>
-   <TabItem Header="{DynamicResource Update}"><DockPanel x:Name="UpdatePanel" Margin="18"><TextBlock DockPanel.Dock="Top" Text="{DynamicResource Update}" Style="{StaticResource Heading}"/><TextBlock DockPanel.Dock="Top" Text="{Binding CurrentVersionText}" Margin="0,0,0,10"/><WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10"><Button Content="{DynamicResource CheckUpdate}" Command="{Binding CheckCommand}"/><Button Content="{DynamicResource InstallUpdate}" Command="{Binding InstallCommand}"/><Button Content="{DynamicResource ReleasesLink}" Click="OnOpenReleases"/></WrapPanel><ProgressBar DockPanel.Dock="Top" Height="8" Maximum="1" Value="{Binding DownloadFraction, Mode=OneWay}" Margin="0,0,0,10"/><TextBox Text="{Binding Message, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Updatestatus" Padding="8"/></DockPanel></TabItem>
-  </TabControl>
- </DockPanel>
+  </DockPanel>
 </Window>

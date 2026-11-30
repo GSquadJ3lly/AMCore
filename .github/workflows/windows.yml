@@ -10,6 +10,8 @@ permissions:
   contents: read
 jobs:
   station:
+    env:
+      AMCORE_PUBLISHER_KEY: ${{ vars.AMCORE_PUBLISHER_KEY }}
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
@@ -17,6 +19,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Lizenzschlüssel für Kundenausgaben prüfen
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+        run: |
+          if (-not $env:AMCORE_PUBLISHER_KEY) { throw 'AMCORE_PUBLISHER_KEY für Kundenausgabe konfigurieren.' }
       - run: dotnet restore AMCore.slnx --locked-mode
       - run: dotnet build AMCore.slnx -c Release --no-restore -warnaserror
       - run: dotnet test tests/AMCore.Tests -c Release --no-build --logger trx --results-directory artifacts/tests
@@ -33,6 +39,8 @@ jobs:
           $installed = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($installed.ExitCode) { exit $installed.ExitCode }
       - name: Installierte WPF-Anwendung bedienen
+        env:
+          AMCORE_SMOKE_LICENSE: ${{ secrets.AMCORE_SMOKE_LICENSE }}
         shell: powershell
         run: ./scripts/windows-smoke.ps1 -Executable "$env:LOCALAPPDATA\Programs\AMCore\AMCore.Desktop.exe"
       - uses: actions/upload-artifact@v4

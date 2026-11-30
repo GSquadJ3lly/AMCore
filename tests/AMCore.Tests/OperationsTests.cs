@@ -207,6 +207,31 @@ public sealed class OperationsTests : IDisposable
         Assert.Throws<UnauthorizedAccessException>(() => station.SetInitialPassword(Environment.UserName, "Test-67890", "Test-67890"));
     }
 
+    [Fact]
+    public void ReportFreezesCustomerPlanAndRecordsOperatorProtocol()
+    {
+        var station = Open();
+        station.SetInitialPassword("Admin", "Test-12345", "Test-12345");
+        var admin = station.SignIn("Admin", "Test-12345");
+        var customer = station.Add(admin, null, "Prüfkunde");
+        var site = station.Add(admin, customer.Id, "Standort");
+        station.SavePlan(admin, SignalKind.Brand, [new(1, "Global", 10)]);
+        station.SavePlan(admin, SignalKind.Brand, [new(1, "Kundenplan", 5)], customer.Id);
+        Assert.Throws<UnauthorizedAccessException>(() => station.RecordReport(new("", StationRole.Betrachter, ""),
+            site.Id, SignalKind.Brand, IntakeChannel.Telefon, "Anruf"));
+        var id = station.RecordReport(admin, site.Id, SignalKind.Brand, IntakeChannel.Telefon, "Rauch gemeldet");
+        station.SavePlan(admin, SignalKind.Brand, [new(1, "Neue Fassung", 5)], customer.Id);
+        var detail = Open().Detail(id);
+        Assert.Equal("Rauch gemeldet", detail.Alarm.Report);
+        Assert.Equal(IntakeChannel.Telefon, detail.Alarm.Channel);
+        Assert.Equal("Kundenplan", Assert.Single(detail.Steps).Text);
+        Assert.Equal("Admin", Assert.Single(detail.Protocol).Actor);
+        station.BeginWork(admin, id);
+        station.CompleteStep(admin, id, detail.Steps[0].Id);
+        station.CompleteAlarm(admin, id, "Dokumentiert");
+        Assert.Equal(4, Open().Detail(id).Protocol.Count);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

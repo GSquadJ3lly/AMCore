@@ -1,7 +1,7 @@
 using System.IO;
 using AMCore.Application;
 using AMCore.Domain;
-using AMCore.Simulator;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
@@ -18,14 +18,15 @@ public sealed partial class TreeItem(Asset asset) : ObservableObject
     public List<TreeItem> Children { get; } = [];
 }
 
-public sealed partial class StationViewModel(IStation station, PanelSimulator simulator) : ObservableObject
+public sealed partial class StationViewModel(IStation station) : ObservableObject
 {
     private Session session = new("", StationRole.Betrachter, "");
     private readonly Dictionary<string, string> settings = new();
     [ObservableProperty] private IReadOnlyList<TreeItem> roots = [];
     [ObservableProperty] private IReadOnlyList<Alarm> open = [];
     [ObservableProperty] private IReadOnlyList<Alarm> history = [];
-    [ObservableProperty] private IReadOnlyList<JournalEntry> journal = [];
+    public string LastAction => Journal.FirstOrDefault() is { } last ? $"{last.LocalTime:HH:mm:ss}   {last.Action}   ·   {last.Actor}" : "Kein Journaleintrag";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LastAction))] private IReadOnlyList<JournalEntry> journal = [];
     [ObservableProperty] private TreeItem? selectedNode;
     [ObservableProperty] private Alarm? selectedAlarm;
     [ObservableProperty] private string inputName = "";
@@ -50,6 +51,7 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     [ObservableProperty] private IReadOnlyList<JournalEntry> audit = [];
     [ObservableProperty] private IReadOnlyList<PlanTemplate> plans = [];
     [ObservableProperty] private SignalKind planKind = SignalKind.Brand;
+    [ObservableProperty] private bool scopedPlan;
     [ObservableProperty] private string planText = "";
     [ObservableProperty] private string newAccount = "";
     [ObservableProperty] private string newPassword = "";
@@ -64,6 +66,9 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ApplyImportCommand))] private IReadOnlyList<StructureNode>? pendingImport;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Available))] private bool busy;
     public bool Available => !Busy;
+    public IntakeChannel[] Channels { get; } = [IntakeChannel.Telefon, IntakeChannel.Funk, IntakeChannel.VorOrt, IntakeChannel.EMail];
+    [ObservableProperty] private IntakeChannel channel = IntakeChannel.Telefon;
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RecordReportCommand))] private string report = "";
     public SignalKind[] Kinds { get; } = Enum.GetValues<SignalKind>();
     public string Source => SelectedNode?.Asset.Name ?? "Objekt im Anlagenbaum auswählen";
     public string ChildLabel => Hierarchy.ChildOf(SelectedNode?.Asset.Kind)?.ToString() ?? "Keine Unterebene";
@@ -82,6 +87,7 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
         RenameCommand.NotifyCanExecuteChanged();
         ApplyImportCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanOperate));
+        RecordReportCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CurrentOperator));
     }
 
@@ -91,7 +97,7 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
         OnPropertyChanged(nameof(ChildLabel));
         AddChildCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
-        SimulateCommand.NotifyCanExecuteChanged();
+        RecordReportCommand.NotifyCanExecuteChanged();
     }
     partial void OnInputNameChanged(string value)
     {
@@ -176,7 +182,7 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
     private bool HasName() => IsAdmin && !string.IsNullOrWhiteSpace(InputName);
     private bool CanRename() => SelectedNode != null && HasName();
     private bool CanAddChild() => CanRename() && Hierarchy.ChildOf(SelectedNode!.Asset.Kind) != null;
-    private bool HasSource() => SelectedNode != null;
+    private bool CanRecord() => CanOperate && SelectedNode != null && !string.IsNullOrWhiteSpace(Report);
 
 
     [RelayCommand(CanExecute = nameof(HasName))]
@@ -203,13 +209,14 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
         Status = "Name gespeichert.";
     });
 
-    [RelayCommand(CanExecute = nameof(HasSource))]
-    private Task Simulate() => Execute(async () =>
+    [RelayCommand(CanExecute = nameof(CanRecord))]
+    private Task RecordReport() => Execute(async () =>
     {
-        var signal = simulator.Emit(SelectedNode!.Asset.Id, SignalKind);
-        var id = await Task.Run(() => station.Receive(signal));
+        var source = SelectedNode!.Asset.Id;
+        var id = await Task.Run(() => station.RecordReport(session, source, SignalKind, Channel, Report));
+        Report = "";
         await ReadEvents();
-        Status = $"Simulationsmeldung #{id} gespeichert.";
+        Status = $"Meldung #{id} erfasst.";
     });
 
     [RelayCommand]
@@ -316,7 +323,8 @@ public sealed partial class StationViewModel(IStation station, PanelSimulator si
                 var due = parts.Length > 1 && int.TryParse(parts[1].Trim(), out var minutes) ? minutes : 0;
                 return new PlanStep(0, parts[0].Trim(), due);
             }).ToList();
-        await Task.Run(() => station.SavePlan(session, PlanKind, steps));
+        long? scope = ScopedPlan ? SelectedNode?.Asset.Id ?? throw new InvalidOperationException("Bitte einen Kunden oder ein Objekt auswählen.") : null;
+        await Task.Run(() => station.SavePlan(session, PlanKind, steps, scope));
         await LoadAdministration();
         Status = $"Maßnahmenplan {PlanKind} gespeichert.";
     });
