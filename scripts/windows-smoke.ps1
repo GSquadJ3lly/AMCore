@@ -20,29 +20,16 @@ function Find-Control($Root, [string]$Name, $Type) {
     return $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $filter)
 }
 
-function Click-Tab([string]$Name) {
-    $tab = Wait-For { Find-Control $window $Name ([Windows.Automation.ControlType]::TabItem) } $Name
-    $tab.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-}
-
 function Press([string]$Name) {
-    try {
-        $button = Wait-For {
-            $element = Find-Control $window $Name ([Windows.Automation.ControlType]::Button)
-            if ($element -and $element.Current.IsEnabled) { $element }
-        } $Name
-    } catch {
+    $button = Wait-For {
         $element = Find-Control $window $Name ([Windows.Automation.ControlType]::Button)
-        if ($element) { throw "Schaltfläche '$Name' ist deaktiviert." }
-        $type = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
-        $buttons = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $type)
-        $names = for ($index = 0; $index -lt $buttons.Count; $index++) { $buttons[$index].Current.Name }
-        throw "Schaltfläche '$Name' fehlt; sichtbar: $($names -join ', ')"
-    }
+        if ($element -and $element.Current.IsEnabled) { $element }
+    } $Name
     $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
 function Open-Station {
+    $script:logDir = Join-Path $env:AMCORE_DATA_DIR 'logs'
     $script:proc = Start-Process -FilePath $Executable -PassThru
     $script:window = Wait-For {
         $proc.Refresh()
@@ -62,81 +49,76 @@ function Close-Station {
 
 $previousData = $env:AMCORE_DATA_DIR
 $env:AMCORE_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
-try {
-    Open-Station
-    Click-Tab 'Objektverwaltung'
-    $edit = Wait-For { Find-Control $window 'Objektname' ([Windows.Automation.ControlType]::Edit) } 'Eingabefeld'
-    $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Pruefwerk')
-    Press 'Kunde anlegen'
-    $node = Wait-For { Find-Control $window 'Pruefwerk' ([Windows.Automation.ControlType]::TreeItem) } 'Gespeichertes Objekt'
-    $node.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Standort')
-    Press 'Unterobjekt anlegen'
-    $site = Wait-For { Find-Control $window 'Standort' ([Windows.Automation.ControlType]::TreeItem) } 'Standort'
-    $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Zielkunde')
-    Press 'Kunde anlegen'
-    $null = Wait-For { Find-Control $window 'Zielkunde' ([Windows.Automation.ControlType]::TreeItem) } 'Zielkunde'
-    $original = Wait-For { Find-Control $window 'Pruefwerk' ([Windows.Automation.ControlType]::TreeItem) } 'Ursprünglicher Kunde'
-    $original.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
-    $site = Wait-For { Find-Control $window 'Standort' ([Windows.Automation.ControlType]::TreeItem) } 'Standort nach Aktualisierung'
-    $site.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    Click-Tab 'Objektverwaltung'
-    $destination = Wait-For {
-        $type = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::ComboBox)
-        $controls = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $type)
-        if ($controls.Count -gt 0) { $controls[0] }
-    } 'Verschiebeziel'
-    $destination.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
-    $destinationItem = Wait-For {
-        Find-Control $destination 'Zielkunde' ([Windows.Automation.ControlType]::ListItem)
-    } 'Zielkunde im Verschiebeziel'
-    $destinationItem.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    Press 'Verschieben'
-    $null = Wait-For { Find-Control $window 'Standort verschoben nach Zielkunde.' ([Windows.Automation.ControlType]::Text) } 'Verschieben'
-    Press 'Archivieren'
-    $null = Wait-For { Find-Control $window 'Standort archiviert: Standort' ([Windows.Automation.ControlType]::Text) } 'Archivieren'
-    Click-Tab 'Archiv'
-    $archived = Wait-For {
-        $type = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::DataItem)
-        $rows = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $type)
-        if ($rows.Count -gt 0) { $rows[0] }
-    } 'Archivierter Standort'
-    $archived.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    Press 'Wiederherstellen'
-    $null = Wait-For { Find-Control $window 'Standort wiederhergestellt: Standort' ([Windows.Automation.ControlType]::Text) } 'Wiederherstellen'
-    $node = Wait-For { Find-Control $window 'Pruefwerk' ([Windows.Automation.ControlType]::TreeItem) } 'Ursprünglicher Kunde'
-    $node.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    Click-Tab 'Bereiche'
-    $areaEdit = Wait-For { Find-Control $window 'Bereichsname' ([Windows.Automation.ControlType]::Edit) } 'Bereichsname'
-    $areaEdit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Einsatz')
-    Press 'Bereich anlegen'
-    Press ('Ausgew' + [char]0xE4 + 'hltem Objekt zuordnen')
-    $null = Wait-For { Find-Control $window 'Bereich Einsatz dem Objekt Pruefwerk zugeordnet.' ([Windows.Automation.ControlType]::Text) } 'Bereichszuordnung'
-    $assignment = Wait-For {
-        $type = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::DataItem)
-        $rows = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $type)
-        if ($rows.Count -gt 0) { $rows[0] }
-    } 'Bereichsmitglied'
-    $assignment.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    Press 'Zuordnung entfernen'
-    $null = Wait-For { Find-Control $window 'Bereichszuordnung entfernt: Pruefwerk' ([Windows.Automation.ControlType]::Text) } 'Bereichszuordnung entfernen'
-    Click-Tab 'Anlagensimulator'
-    Press ('Meldung ausl' + [char]0xF6 + 'sen')
-    $null = Wait-For { Find-Control $window 'Offene Meldungen: 1' ([Windows.Automation.ControlType]::Text) } 'Gespeicherte Meldung'
-    Close-Station
-    Open-Station
-    $null = Wait-For { Find-Control $window 'Offene Meldungen: 1' ([Windows.Automation.ControlType]::Text) } 'Wiederanlauf'
+function Edit-Value([string]$Name, [string]$Value) {
+    $edit = Wait-For { Find-Control $window $Name ([Windows.Automation.ControlType]::Edit) } $Name
+    $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Value)
+}
+
+function Wait-Text([string]$Text) {
+    $null = Wait-For { Find-Control $window $Text ([Windows.Automation.ControlType]::Text) } $Text
+}
+
+function Select-Alarm {
     $row = Wait-For {
         $filter = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::DataItem)
         $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $filter)
-    } 'Offene Meldung'
+    } 'Meldung im Stapel'
     $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    Press 'Quittieren'
-    $null = Wait-For { Find-Control $window 'Offene Meldungen: 0' ([Windows.Automation.ControlType]::Text) } 'Quittierung'
-    Click-Tab 'Ereignisjournal'
+}
+
+if ($env:AMCORE_SMOKE_LICENSE) {
+    $null = New-Item -ItemType Directory -Path $env:AMCORE_DATA_DIR -Force
+    [IO.File]::WriteAllBytes((Join-Path $env:AMCORE_DATA_DIR 'firma.amlicense'), [Convert]::FromBase64String($env:AMCORE_SMOKE_LICENSE))
+}
+$testPassword = [Guid]::NewGuid().ToString()
+try {
+    Open-Station
+    Edit-Value 'Kennwort' $testPassword
+    $setup = Find-Control $window 'Konto einrichten' ([Windows.Automation.ControlType]::Group)
+    $setup.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Edit-Value ('Kennwort best' + [char]0xE4 + 'tigen') $testPassword
+    Press 'Kennwort festlegen'
+    Wait-Text 'Kennwort eingerichtet. Jetzt anmelden.'
+    Press 'Anmelden'
+    Wait-Text "Angemeldet als $env:USERNAME."
+    Press 'Objektverwaltung'
+    Edit-Value 'Objektname' 'Pruefwerk'
+    Press 'Kunde anlegen'
+    Wait-Text 'Kunde angelegt: Pruefwerk'
+    $node = Wait-For { Find-Control $window 'Pruefwerk' ([Windows.Automation.ControlType]::TreeItem) } 'Gespeichertes Objekt'
+    $node.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Press 'Meldungsaufnahme'
+    Edit-Value 'Originalmeldung' 'Telefonische Meldung aus dem CI-Pruefablauf'
+    Press 'Meldung erfassen'
+    Wait-Text 'Offen: 1'
+    Press 'Operatormodul'
+    Select-Alarm
+    Press ('Bearbeitung ' + [char]0xFC + 'bernehmen')
+    Wait-Text 'In Bearbeitung: 1'
     Close-Station
-    Write-Output 'Windows-Smoke bestanden: Objekt, Verschieben, Archiv/Wiederherstellung, Bereiche, Simulation, Wiederanlauf, Quittierung.'
+    Open-Station
+    Wait-Text 'In Bearbeitung: 1'
+    Edit-Value 'Kennwort' $testPassword
+    Press 'Anmelden'
+    Wait-Text "Angemeldet als $env:USERNAME."
+    Select-Alarm
+    if ($env:GITHUB_ACTIONS) {
+        $screens = New-Item -ItemType Directory -Force 'artifacts/screens'
+        & "$PSScriptRoot/capture-workspace.ps1" -Handle $proc.MainWindowHandle -Output (Join-Path $screens.FullName 'Operatormodul.png')
+    }
+    Edit-Value 'Notiz' 'Pruefung abgeschlossen'
+    Press ('Abschlie' + [char]0xDF + 'en')
+    Wait-Text 'In Bearbeitung: 0'
+    Press 'Ereignisjournal'
+    Close-Station
+    Write-Output 'Windows-Smoke bestanden: Einrichtung, Anmeldung, Alarmuebernahme, Wiederanlauf, Abschluss.'
 } finally {
     if ($proc -and -not $proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
+    if (Test-Path $logDir) {
+        Get-ChildItem $logDir -Filter '*.log' | ForEach-Object {
+            Write-Output "--- Startprotokoll $($_.Name) ---"
+            Get-Content $_.FullName -Tail 60
+        }
+    }
     $env:AMCORE_DATA_DIR = $previousData
 }

@@ -1,5 +1,7 @@
 # Architekturentscheidungen · 0.1.0
 
+Die Bedienoberfläche nutzt native Modulmenüs und eine Aktionsleiste für den selektierten Vorgang. Für Bedienereingänge gilt der speziellste hinterlegte Plan zum Eingangszeitpunkt. Authentifizierung und offline signierte Kundennutzung sind getrennt.
+
 ## Lokaler Arbeitsplatz
 
 WPF auf .NET 10 verwendet das native Fluent-Dunkelthema. Ein MVVM-Arbeitsplatz bündelt Baum, Meldungseingang, Objektverwaltung, Bereiche, Archiv, Simulator, Historie und Journal. Die Oberflächenbefehle laufen über CommunityToolkit.Mvvm. Die Datenspeicherung läuft auf Hintergrundthreads, während die Oberflächenbefehle serialisiert sind. Die Auswahl bleibt beim Navigieren zwischen den Registern erhalten. Statische Beschriftungen sind in einem austauschbaren ResourceDictionary gebündelt. Weitere Übersetzungsarbeit ist in KNOWN_ISSUES.md erfasst.
@@ -37,6 +39,10 @@ Das Format `amcore-structure` (Version 2) ist ein verschachtelter Baum aus `kind
 ## Bereiche
 
 Bereiche sind eigenständige benannte Datensätze, denen aktive Objekte in einer n:m-Beziehung zugeordnet werden. Anlage, Umbenennung, Löschung sowie Zuordnen/Entfernen schreiben nachvollziehbare Journaleinträge; Löschungen journalisieren zusätzlich entfernte Objektbeziehungen. Archivierte Objekte dürfen keine neuen Zuordnungen erhalten, bestehende Beziehungen bleiben beim Archivieren/Wiederherstellen erhalten. Die UI bietet Bereichspflege und eine objektpfadbasierte Mitgliederliste. Dieses lokale Modell bildet weder Rollen/Berechtigungen noch verifizierte DLS4000-Sicherungsbereichs-Semantik ab.
+
+## Update
+
+`UpdateService` in Application nutzt nur `HttpClient` und kennt weder WPF noch Prozesse. Die Oberfläche (`UpdateViewModel`) startet den Installer und beendet die Anwendung. Ablauf: neuestes nicht vorläufiges Release abfragen, Version vergleichen, Installer und `SHA256SUMS` laden, SHA-256 während des Schreibens berechnen und erst nach Übereinstimmung unter dem Zielnamen ablegen, vor dem Start erneut prüfen. Hosts, Repository-Pfad, Größen und Weiterleitungen sind begrenzt. Updates gelten nur für die per Setup installierte Kopie unter `%LOCALAPPDATA%\Programs\AMCore`. Der Installer ersetzt die EXE, die Betriebsdaten bleiben getrennt.
 
 ## Lieferweg
 

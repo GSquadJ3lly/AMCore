@@ -15,6 +15,7 @@ public sealed class StationTests : IDisposable
     {
         var station = new SqliteStation(FileName, clock);
         station.Initialize();
+        if (!station.HasUsers()) station.SetInitialPassword("Testbediener", "Test-12345", "Test-12345");
         return station;
     }
 
@@ -25,12 +26,12 @@ public sealed class StationTests : IDisposable
         long? parent = null;
         foreach (var kind in Enum.GetValues<NodeKind>())
         {
-            var node = station.Add(parent, kind.ToString());
+            var node = station.Add(station.SignIn("Testbediener", "Test-12345"), parent, kind.ToString());
             Assert.Equal(kind, node.Kind);
             Assert.Equal(parent, node.ParentId);
             parent = node.Id;
         }
-        Assert.Throws<InvalidOperationException>(() => station.Add(parent, "Noch tiefer"));
+        Assert.Throws<InvalidOperationException>(() => station.Add(station.SignIn("Testbediener", "Test-12345"), parent, "Noch tiefer"));
         Assert.Equal(station.Assets().ToArray(), Open().Assets().ToArray());
     }
 
@@ -38,12 +39,12 @@ public sealed class StationTests : IDisposable
     public void NamesAreUniqueWithinParentAndValidatedOnRename()
     {
         var station = Open();
-        var root = station.Add(null, "Nord");
-        Assert.Throws<InvalidOperationException>(() => station.Add(null, "nord"));
-        var child = station.Add(root.Id, "Nord");
-        Assert.Throws<ArgumentException>(() => station.Rename(child.Id, " "));
-        Assert.Throws<KeyNotFoundException>(() => station.Add(-1, "Quelle"));
-        station.Rename(child.Id, "  Halle  ");
+        var root = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
+        Assert.Throws<InvalidOperationException>(() => station.Add(station.SignIn("Testbediener", "Test-12345"), null, "nord"));
+        var child = station.Add(station.SignIn("Testbediener", "Test-12345"), root.Id, "Nord");
+        Assert.Throws<ArgumentException>(() => station.Rename(station.SignIn("Testbediener", "Test-12345"), child.Id, " "));
+        Assert.Throws<KeyNotFoundException>(() => station.Add(station.SignIn("Testbediener", "Test-12345"), -1, "Quelle"));
+        station.Rename(station.SignIn("Testbediener", "Test-12345"), child.Id, "  Halle  ");
         Assert.Equal("Halle", Open().Assets().Last().Name);
     }
 
@@ -57,24 +58,26 @@ public sealed class StationTests : IDisposable
     public void SimulateAcknowledgeAndReopen(SignalKind kind, Priority expected)
     {
         var station = Open();
-        var root = station.Add(null, "Werk");
-        var source = station.Add(root.Id, "Halle");
+        var root = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Werk");
+        var source = station.Add(station.SignIn("Testbediener", "Test-12345"), root.Id, "Halle");
         var signal = new PanelSimulator(clock).Emit(source.Id, kind);
         var id = station.Receive(signal);
         var pending = Assert.Single(Open().Alarms(true));
         Assert.Equal(expected, pending.Priority);
         Assert.Equal("Werk / Halle", pending.SourcePath);
         Assert.Equal(1, station.OpenCount());
-        station.Rename(source.Id, "Halle 2");
-        Assert.True(station.Acknowledge(id, "Testbediener"));
-        Assert.False(Open().Acknowledge(id, "Zweiter"));
+        station.Rename(station.SignIn("Testbediener", "Test-12345"), source.Id, "Halle 2");
+        Assert.True(station.BeginWork(station.SignIn("Testbediener", "Test-12345"), id));
+        Assert.False(station.BeginWork(station.SignIn("Testbediener", "Test-12345"), id));
         Assert.Equal(id, Open().Receive(signal));
+        Assert.Single(Open().Alarms(true));
+        station.CompleteAlarm(station.SignIn("Testbediener", "Test-12345"), id, "Fertig");
         Assert.Empty(station.Alarms(true));
         var historical = Assert.Single(station.Alarms(false));
         Assert.Equal(pending.SourcePath, historical.SourcePath);
         Assert.Equal("Testbediener", historical.Operator);
         Assert.NotNull(historical.Acknowledged);
-        Assert.Collection(Open().Journal(), ack => Assert.Equal("Quittiert", ack.Action),
+        Assert.Collection(Open().Journal().Where(x => x.AlarmId != null), done => Assert.Contains("abgeschlossen", done.Action), ack => Assert.Equal("Bearbeitung übernommen", ack.Action),
             receipt => Assert.Equal("Simulator", receipt.Actor));
     }
 
@@ -82,22 +85,22 @@ public sealed class StationTests : IDisposable
     public async Task ConcurrentDeliveryIsIdempotentAndConflictsAreVisible()
     {
         var station = Open();
-        var source = station.Add(null, "Nord");
+        var source = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
         var signal = new PanelSimulator(clock).Emit(source.Id, SignalKind.Brand);
         var ids = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => station.Receive(signal))));
         Assert.Single(ids.Distinct());
         Assert.Throws<InvalidOperationException>(() => station.Receive(signal with { Kind = SignalKind.Störung }));
-        Assert.Single(Open().Journal());
-        var acks = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() => station.Acknowledge(ids[0], $"Konto {i}"))));
+        Assert.Single(Open().Journal(), x => x.AlarmId != null);
+        var acks = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() => station.BeginWork(station.SignIn("Testbediener", "Test-12345"), ids[0]))));
         Assert.Single(acks, x => x);
-        Assert.Equal(2, Open().Journal().Count);
+        Assert.Equal(2, Open().Journal().Count(x => x.AlarmId != null));
     }
 
     [Fact]
     public void FailedJournalInsertRollsBackBothReceiptAndAcknowledgement()
     {
         var station = Open();
-        var source = station.Add(null, "Nord");
+        var source = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
         var simulator = new PanelSimulator(clock);
         long id = station.Receive(simulator.Emit(source.Id, SignalKind.Störung));
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FileName }.ToString());
@@ -107,9 +110,9 @@ public sealed class StationTests : IDisposable
         command.ExecuteNonQuery();
         var failed = simulator.Emit(source.Id, SignalKind.Brand);
         Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.Receive(failed));
-        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.Acknowledge(id, "Bediener"));
+        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.BeginWork(station.SignIn("Testbediener", "Test-12345"), id));
         Assert.Equal(id, Assert.Single(Open().Alarms(true)).Id);
-        Assert.Single(station.Journal());
+        Assert.Single(station.Journal(), x => x.AlarmId != null);
         command.CommandText = "DROP TRIGGER FailJournal";
         command.ExecuteNonQuery();
         Assert.NotEqual(id, station.Receive(failed));
@@ -119,30 +122,30 @@ public sealed class StationTests : IDisposable
     public void KeysetPagesRespectPriorityAndJournalSequence()
     {
         var station = Open();
-        var source = station.Add(null, "West");
+        var source = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "West");
         var simulator = new PanelSimulator(clock);
         var urgent = station.Receive(simulator.Emit(source.Id, SignalKind.Brand));
         var normal = station.Receive(simulator.Emit(source.Id, SignalKind.Technik));
         Assert.Equal(urgent, Assert.Single(station.Alarms(true, count: 1)).Id);
-        station.Acknowledge(urgent, "Test");
+        station.BeginWork(station.SignIn("Testbediener", "Test-12345"), urgent);
         Assert.Equal(normal, Assert.Single(station.Alarms(true, urgent)).Id);
         Assert.Equal(urgent, Assert.Single(station.Alarms(false, normal)).Id);
         var first = Assert.Single(station.Journal(count: 1));
-        Assert.Equal(2, station.Journal(first.Id).Count);
+        Assert.Equal(2, station.Journal(first.Id).Count(x => x.AlarmId != null));
     }
 
     [Fact]
     public void MovingPreservesAlarmSourceAndRecordsBothPaths()
     {
         var station = Open();
-        var nord = station.Add(null, "Nord");
-        var nordWerk = station.Add(nord.Id, "Werk");
-        var halle = station.Add(nordWerk.Id, "Halle");
-        var sued = station.Add(null, "Süd");
-        var suedWerk = station.Add(sued.Id, "Lager");
+        var nord = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
+        var nordWerk = station.Add(station.SignIn("Testbediener", "Test-12345"), nord.Id, "Werk");
+        var halle = station.Add(station.SignIn("Testbediener", "Test-12345"), nordWerk.Id, "Halle");
+        var sued = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Süd");
+        var suedWerk = station.Add(station.SignIn("Testbediener", "Test-12345"), sued.Id, "Lager");
         var alarmId = station.Receive(new PanelSimulator(clock).Emit(halle.Id, SignalKind.Brand));
 
-        station.Move(nordWerk.Id, sued.Id, "Operator");
+        station.Move(nordWerk.Id, sued.Id, station.SignIn("Testbediener", "Test-12345"));
 
         Assert.Equal(sued.Id, Assert.Single(station.Assets(), x => x.Id == nordWerk.Id).ParentId);
         Assert.Equal("Nord / Werk / Halle", Assert.Single(Open().Alarms(false)).SourcePath);
@@ -158,15 +161,16 @@ public sealed class StationTests : IDisposable
     public void MoveRejectsNameConflictWithoutChangingTheTree()
     {
         var station = Open();
-        var nord = station.Add(null, "Nord");
-        var sued = station.Add(null, "Süd");
-        var existing = station.Add(nord.Id, "Werk");
-        var candidate = station.Add(sued.Id, "Werk");
+        var priorJournal = station.Journal().ToArray();
+        var nord = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
+        var sued = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Süd");
+        var existing = station.Add(station.SignIn("Testbediener", "Test-12345"), nord.Id, "Werk");
+        var candidate = station.Add(station.SignIn("Testbediener", "Test-12345"), sued.Id, "Werk");
 
-        Assert.Throws<InvalidOperationException>(() => station.Move(candidate.Id, nord.Id, "Operator"));
+        Assert.Throws<InvalidOperationException>(() => station.Move(candidate.Id, nord.Id, station.SignIn("Testbediener", "Test-12345")));
 
         Assert.Equal(sued.Id, station.Assets().Single(x => x.Id == candidate.Id).ParentId);
-        Assert.Empty(station.Journal());
+        Assert.Equal(priorJournal, station.Journal().ToArray());
         Assert.Equal(existing.Id, station.Assets().Single(x => x.ParentId == nord.Id).Id);
     }
 
@@ -174,41 +178,42 @@ public sealed class StationTests : IDisposable
     public void FailedStructureJournalWriteRollsBackMoveAndArchive()
     {
         var station = Open();
-        var nord = station.Add(null, "Nord");
-        var sued = station.Add(null, "Süd");
-        var werk = station.Add(nord.Id, "Werk");
+        var priorJournal = station.Journal().ToArray();
+        var nord = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
+        var sued = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Süd");
+        var werk = station.Add(station.SignIn("Testbediener", "Test-12345"), nord.Id, "Werk");
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FileName }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "CREATE TRIGGER FailAssetJournal BEFORE INSERT ON Journal WHEN NEW.AssetId IS NOT NULL BEGIN SELECT RAISE(ABORT,'test asset journal unavailable'); END;";
         command.ExecuteNonQuery();
 
-        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.Move(werk.Id, sued.Id, "Operator"));
+        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.Move(werk.Id, sued.Id, station.SignIn("Testbediener", "Test-12345")));
         Assert.Equal(nord.Id, station.Assets().Single(x => x.Id == werk.Id).ParentId);
-        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.Archive(werk.Id, "Operator"));
+        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.Archive(werk.Id, station.SignIn("Testbediener", "Test-12345")));
         Assert.DoesNotContain(station.Assets(includeArchived: true), x => x.IsArchived);
-        Assert.Empty(station.Journal());
+        Assert.Equal(priorJournal, station.Journal().ToArray());
     }
 
     [Fact]
     public void ArchiveAndRestoreKeepHistoryAndBlockOperationsWhileArchived()
     {
         var station = Open();
-        var nord = station.Add(null, "Nord");
-        var werk = station.Add(nord.Id, "Werk");
-        var halle = station.Add(werk.Id, "Halle");
+        var nord = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
+        var werk = station.Add(station.SignIn("Testbediener", "Test-12345"), nord.Id, "Werk");
+        var halle = station.Add(station.SignIn("Testbediener", "Test-12345"), werk.Id, "Halle");
         var signal = new PanelSimulator(clock).Emit(halle.Id, SignalKind.Brand);
         var alarmId = station.Receive(signal);
 
-        station.Archive(werk.Id, "Operator");
+        station.Archive(werk.Id, station.SignIn("Testbediener", "Test-12345"));
 
         Assert.Single(station.Assets());
         Assert.Equal(2, station.Assets(includeArchived: true).Count(x => x.IsArchived));
-        Assert.Throws<InvalidOperationException>(() => station.Add(werk.Id, "Neues Gebäude"));
+        Assert.Throws<InvalidOperationException>(() => station.Add(station.SignIn("Testbediener", "Test-12345"), werk.Id, "Neues Gebäude"));
         Assert.Throws<InvalidOperationException>(() => station.Receive(new PanelSimulator(clock).Emit(halle.Id, SignalKind.Störung)));
         Assert.Contains(station.Journal(), x => x.Action == "Objekt archiviert" && x.AssetId == werk.Id);
 
-        station.Restore(werk.Id, "Operator");
+        station.Restore(werk.Id, station.SignIn("Testbediener", "Test-12345"));
 
         Assert.Equal(3, station.Assets().Count);
         Assert.DoesNotContain(station.Assets(includeArchived: true), x => x.IsArchived);
@@ -221,19 +226,19 @@ public sealed class StationTests : IDisposable
     public void RestoringAnOuterArchiveKeepsPreviouslyArchivedNestedGroupsArchived()
     {
         var station = Open();
-        var nord = station.Add(null, "Nord");
-        var werk = station.Add(nord.Id, "Werk");
-        var halle = station.Add(werk.Id, "Halle");
+        var nord = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
+        var werk = station.Add(station.SignIn("Testbediener", "Test-12345"), nord.Id, "Werk");
+        var halle = station.Add(station.SignIn("Testbediener", "Test-12345"), werk.Id, "Halle");
 
-        station.Archive(halle.Id, "Operator");
-        station.Archive(nord.Id, "Operator");
-        Assert.Throws<InvalidOperationException>(() => station.Restore(halle.Id, "Operator"));
-        station.Restore(nord.Id, "Operator");
+        station.Archive(halle.Id, station.SignIn("Testbediener", "Test-12345"));
+        station.Archive(nord.Id, station.SignIn("Testbediener", "Test-12345"));
+        Assert.Throws<InvalidOperationException>(() => station.Restore(halle.Id, station.SignIn("Testbediener", "Test-12345")));
+        station.Restore(nord.Id, station.SignIn("Testbediener", "Test-12345"));
 
         Assert.Equal(2, station.Assets().Count);
         Assert.Equal(halle.Id, Assert.Single(station.Assets(includeArchived: true), x => x.IsArchived).Id);
 
-        station.Restore(halle.Id, "Operator");
+        station.Restore(halle.Id, station.SignIn("Testbediener", "Test-12345"));
 
         Assert.Equal(3, station.Assets().Count);
     }
@@ -242,25 +247,25 @@ public sealed class StationTests : IDisposable
     public void AreasSupportManyToManyAssignmentsAndJournalChanges()
     {
         var station = Open();
-        var first = station.Add(null, "Nord");
-        var second = station.Add(null, "Süd");
-        var area = station.CreateArea(" Feuerwehr ", "Operator");
+        var first = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
+        var second = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Süd");
+        var area = station.CreateArea(" Feuerwehr ", station.SignIn("Testbediener", "Test-12345"));
 
         Assert.Equal("Feuerwehr", area.Name);
-        Assert.Throws<InvalidOperationException>(() => station.CreateArea("feuerwehr", "Operator"));
-        station.AssignArea(first.Id, area.Id, "Operator");
-        station.AssignArea(second.Id, area.Id, "Operator");
-        station.AssignArea(first.Id, area.Id, "Operator");
+        Assert.Throws<InvalidOperationException>(() => station.CreateArea("feuerwehr", station.SignIn("Testbediener", "Test-12345")));
+        station.AssignArea(first.Id, area.Id, station.SignIn("Testbediener", "Test-12345"));
+        station.AssignArea(second.Id, area.Id, station.SignIn("Testbediener", "Test-12345"));
+        station.AssignArea(first.Id, area.Id, station.SignIn("Testbediener", "Test-12345"));
 
         Assert.Equal(2, station.AreaAssignments(areaId: area.Id).Count);
         Assert.Contains(station.AreaAssignments(assetId: first.Id), assignment => assignment.AreaName == area.Name);
         Assert.Equal(2, station.Journal().Count(entry => entry.Action == "Bereichszuordnung hinzugefügt"));
 
-        station.RenameArea(area.Id, "Branddienst", "Operator");
+        station.RenameArea(area.Id, "Branddienst", station.SignIn("Testbediener", "Test-12345"));
         Assert.Equal("Branddienst", Assert.Single(station.Areas()).Name);
-        station.UnassignArea(first.Id, area.Id, "Operator");
+        station.UnassignArea(first.Id, area.Id, station.SignIn("Testbediener", "Test-12345"));
         Assert.Single(station.AreaAssignments(areaId: area.Id));
-        station.DeleteArea(area.Id, "Operator");
+        station.DeleteArea(area.Id, station.SignIn("Testbediener", "Test-12345"));
         Assert.Empty(station.Areas());
         Assert.Empty(station.AreaAssignments());
         Assert.Contains(station.Journal(), entry => entry.Action == "Bereich umbenannt");
@@ -271,22 +276,22 @@ public sealed class StationTests : IDisposable
     public void AreaAssignmentRejectsArchivedAssetsAndRollsBackWhenJournalFails()
     {
         var station = Open();
-        var asset = station.Add(null, "Nord");
-        var area = station.CreateArea("Feuerwehr", "Operator");
+        var asset = station.Add(station.SignIn("Testbediener", "Test-12345"), null, "Nord");
+        var area = station.CreateArea("Feuerwehr", station.SignIn("Testbediener", "Test-12345"));
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FileName }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "CREATE TRIGGER FailAreaJournal BEFORE INSERT ON Journal WHEN NEW.Action = 'Bereichszuordnung hinzugefügt' BEGIN SELECT RAISE(ABORT,'test area journal unavailable'); END;";
         command.ExecuteNonQuery();
 
-        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.AssignArea(asset.Id, area.Id, "Operator"));
+        Assert.Throws<Microsoft.EntityFrameworkCore.DbUpdateException>(() => station.AssignArea(asset.Id, area.Id, station.SignIn("Testbediener", "Test-12345")));
         Assert.Empty(station.AreaAssignments());
         command.CommandText = "DROP TRIGGER FailAreaJournal";
         command.ExecuteNonQuery();
-        station.AssignArea(asset.Id, area.Id, "Operator");
-        station.Archive(asset.Id, "Operator");
-        Assert.Throws<InvalidOperationException>(() => station.AssignArea(asset.Id, area.Id, "Operator"));
-        station.Restore(asset.Id, "Operator");
+        station.AssignArea(asset.Id, area.Id, station.SignIn("Testbediener", "Test-12345"));
+        station.Archive(asset.Id, station.SignIn("Testbediener", "Test-12345"));
+        Assert.Throws<InvalidOperationException>(() => station.AssignArea(asset.Id, area.Id, station.SignIn("Testbediener", "Test-12345")));
+        station.Restore(asset.Id, station.SignIn("Testbediener", "Test-12345"));
         Assert.Single(station.AreaAssignments());
     }
 
@@ -323,7 +328,8 @@ public sealed class StationTests : IDisposable
         Assert.Equal(1, journal.AlarmId);
         Assert.Null(journal.AssetId);
         Assert.Equal("Simulationsmeldung empfangen", journal.Action);
-        station.Move(1, null, "Operator");
+        station.SetInitialPassword("Testbediener", "Test-12345", "Test-12345");
+        station.Move(1, null, station.SignIn("Testbediener", "Test-12345"));
         Assert.Equal("Altbestand", Assert.Single(station.Assets()).Name);
     }
 

@@ -1,7 +1,19 @@
 # Änderungen
 
+## 0.3.0
+
+Neuer Operatorarbeitsplatz, manuelle Meldungsaufnahme, Kunden- und Objektpläne, Vorgangsprotokoll und signierte Firmenlizenzen. Archiv und Bereichszuordnung aus Development sind integriert.
+
+## 0.2.0 · Entwicklungsstand
+
+- Neues dunkles Design mit Akzentfarben, Anmeldung und Statusleiste mit Zählern.
+- Operatormodul: Anlagenbaum, Alarmstapel mit Filter und Nur-Notfälle, Bearbeitung mit Maßnahmen, Notiz und Verlauf.
+- Verwaltung: Arbeitsplatzeinstellungen, versionierte Maßnahmenpläne, Benutzer mit Rollen, Verwaltungsjournal und SQLite-Online-Sicherung.
+- Migration `20261129000200_Operations` erweitert bestehende Datenbanken, `Journal.AlarmId` wird optional.
+
 ## Unveröffentlicht
 
+- Update-System: Register **Update** prüft GitHub-Releases, lädt den Installer, prüft die SHA-256-Summe und installiert still mit Neustart der Anwendung. Der Installer startet die Anwendung nach `/Relaunch=1` neu.
 - Strukturaustausch: Export der Objekthierarchie als versioniertes JSON, geprüfte Vorschau und additive Übernahme in einer Transaktion (Register **Struktur-Austausch**).
 - Bereiche: n:m-Zuordnung mit Anlegen, Umbenennen, Löschen, Mitgliederliste sowie Zuordnen/Entfernen und auditierbaren Journalereignissen.
 - Strukturaustausch v2: Bereichsnamen werden pro Objekt exportiert und additiv importiert; vorhandene Beziehungen bleiben bestehen, v1-Dateien bleiben lesbar.

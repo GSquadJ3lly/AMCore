@@ -14,15 +14,59 @@ internal sealed class AssetRow
     public long? ArchiveRootId { get; set; }
 }
 
+internal sealed class UserRow
+{
+    public long Id { get; set; }
+    public string Account { get; set; } = "";
+    public StationRole Role { get; set; }
+    public string? Password { get; set; }
+    public long Created { get; set; }
+}
+
+internal sealed class PlanRow
+{
+    public long? ScopeAssetId { get; set; }
+    public long Id { get; set; }
+    public SignalKind Kind { get; set; }
+    public int Version { get; set; }
+    public string Body { get; set; } = "";
+    public long Updated { get; set; }
+}
+
+internal sealed class WorkStepRow
+{
+    public long Id { get; set; }
+    public long AlarmId { get; set; }
+    public int Position { get; set; }
+    public string Text { get; set; } = "";
+    public int DueMinutes { get; set; }
+    public StepState State { get; set; }
+    public long Due { get; set; }
+    public long? Done { get; set; }
+    public string? Actor { get; set; }
+}
+
+internal sealed class SettingRow
+{
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
+    public long Updated { get; set; }
+}
+
 internal sealed class AlarmRow
 {
     public long Id { get; set; }
+    public IntakeChannel Channel { get; set; }
+    public string Report { get; set; } = "";
     public Guid DeliveryId { get; set; }
     public long AssetId { get; set; }
     public string SourcePath { get; set; } = "";
     public SignalKind Kind { get; set; }
     public Priority Priority { get; set; }
     public long Occurred { get; set; }
+    public AlarmState State { get; set; }
+    public string Notes { get; set; } = "";
+    public int PlanVersion { get; set; }
     public long? Acknowledged { get; set; }
     public string? Operator { get; set; }
 }
@@ -58,8 +102,23 @@ internal sealed class StationDatabase(DbContextOptions<StationDatabase> options)
     public DbSet<AreaRow> Areas => Set<AreaRow>();
     public DbSet<AreaAssignmentRow> AreaAssignments => Set<AreaAssignmentRow>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-        modelBuilder.Entity<AreaAssignmentRow>().HasKey(x => new { x.AssetId, x.AreaId });
+    public DbSet<UserRow> Users => Set<UserRow>();
+    public DbSet<PlanRow> Plans => Set<PlanRow>();
+    public DbSet<WorkStepRow> WorkSteps => Set<WorkStepRow>();
+    public DbSet<SettingRow> Settings => Set<SettingRow>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AreaAssignmentRow>().ToTable("AreaAssignments").HasKey(x => new { x.AssetId, x.AreaId });
+        modelBuilder.Entity<AssetRow>().ToTable("Assets").HasKey(x => x.Id);
+        modelBuilder.Entity<AlarmRow>().ToTable("Alarms").HasKey(x => x.Id);
+        modelBuilder.Entity<JournalRow>().ToTable("Journal").HasKey(x => x.Id);
+        modelBuilder.Entity<JournalRow>().Property(x => x.AlarmId).IsRequired(false);
+        modelBuilder.Entity<UserRow>().ToTable("Users").HasKey(x => x.Id);
+        modelBuilder.Entity<PlanRow>().ToTable("Plans").HasKey(x => x.Id);
+        modelBuilder.Entity<WorkStepRow>().ToTable("WorkSteps").HasKey(x => x.Id);
+        modelBuilder.Entity<SettingRow>().ToTable("Settings").HasKey(x => x.Key);
+    }
 }
 
 [DbContext(typeof(StationDatabase))]
@@ -97,7 +156,7 @@ internal sealed class AssetLifecycle : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
         ALTER TABLE Assets ADD COLUMN ArchiveRootId INTEGER NULL REFERENCES Assets(Id);
-        DROP INDEX AssetName;
+        DROP INDEX IF EXISTS AssetName;
         CREATE UNIQUE INDEX AssetName ON Assets(ifnull(ParentId, 0), Name COLLATE NOCASE)
             WHERE ArchiveRootId IS NULL;
 

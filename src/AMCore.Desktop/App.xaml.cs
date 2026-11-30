@@ -1,8 +1,9 @@
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using AMCore.Application;
 using AMCore.Infrastructure;
-using AMCore.Simulator;
+
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
@@ -10,6 +11,7 @@ namespace AMCore.Desktop;
 
 public partial class App : System.Windows.Application
 {
+    public static string LicenseHolder { get; private set; } = "";
     private ServiceProvider? services;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -20,11 +22,16 @@ public partial class App : System.Windows.Application
             var folder = Environment.GetEnvironmentVariable("AMCORE_DATA_DIR")
                 ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AMCore");
             Directory.CreateDirectory(folder);
+            var holder = LicenseActivation.Open(folder);
+            if (holder == null) { Shutdown(); return; }
+            LicenseHolder = holder;
             Log.Logger = new LoggerConfiguration().WriteTo.File(Path.Combine(folder, "logs", "betrieb-.log"),
                 rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14).CreateLogger();
             services = new ServiceCollection().AddSingleton(TimeProvider.System)
                 .AddSingleton<IStation>(sp => new SqliteStation(Path.Combine(folder, "station.db"), sp.GetRequiredService<TimeProvider>()))
-                .AddSingleton<PanelSimulator>().AddSingleton<StationViewModel>().AddSingleton<MainWindow>().BuildServiceProvider();
+                .AddSingleton<StationViewModel>()
+                .AddSingleton(new UpdateViewModel(new UpdateService(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) },
+                    UpdateService.DefaultFeed, UpdateService.DefaultRepository), Path.Combine(folder, "updates"))).AddSingleton<MainWindow>().BuildServiceProvider();
             await Task.Run(services.GetRequiredService<IStation>().Initialize);
             var model = services.GetRequiredService<StationViewModel>();
             await model.LoadAsync();

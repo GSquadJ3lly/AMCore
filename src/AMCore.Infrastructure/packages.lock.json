@@ -179,7 +179,7 @@
       "amcore.application": {
         "type": "Project",
         "dependencies": {
-          "AMCore.Domain": "[0.1.0, )"
+          "AMCore.Domain": "[0.3.0, )"
         }
       },
       "amcore.domain": {

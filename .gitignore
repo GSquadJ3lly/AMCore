@@ -13,3 +13,6 @@ artifacts/
 *.pfx
 *.key
 *_wpftmp.csproj
+
+*.amlicense
+*.pem

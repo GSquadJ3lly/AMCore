@@ -1,8 +1,41 @@
 # Funktionsabgleich DLS4000
 
+Der aktuelle dokumentgestützte Abgleich der acht verschiedenen Herstellerunterlagen steht in [OPERATOR_REFERENZ.md](OPERATOR_REFERENZ.md).
+
 ## Quellenstand
 
 Die folgenden Belege sind die vom Auftraggeber bereitgestellten Hersteller-PDFs. Die Kennung in der Spalte „Dokument“ stammt aus dem Dateinamen bzw. Titelblatt; Seitenzahlen bezeichnen die Fundstelle im jeweiligen PDF. Das belegt nur, was in diesen Unterlagen beschrieben wird – nicht Verfügbarkeit in einer bestimmten Lizenz, Verhalten einer installierten Version, Kompatibilität mit AMCore oder eine Herstellerfreigabe. Die Varianten mit `(1)` werden als separat gelieferte Dateien geführt und nicht als zusätzliche Produktversion ausgegeben.
+
+Quellenstand: Der Projektauftrag benennt DLS4000 als primäre und AM/Win als ergänzende Referenz. Seit 2026-11-29 liegen die öffentlichen Herstellerseiten als Quellen vor (siehe unten). Es fehlen weiterhin Handbücher, Versionsstände, Schnittstellenspezifikationen und autorisierte Bedienmitschnitte. Die folgenden Arbeitsabläufe sind Anforderungen und eigene Produktentscheidungen. Der Funktionsnachweis je Zeile bezieht sich auf die Herstellerangabe, nicht auf einen selbst durchgeführten Bedienablauf. Ein Geschwindigkeits-, Bedien- oder Funktionsvorsprung gegenüber einem Original wurde bisher nicht gemessen.
+
+**Belegte Herstellerangaben (abgerufen 2026-11-29):**
+
+- DLS4000 ([atsonline.de](https://www.atsonline.de/de/sicherheitstechnik/gefahrenmanagement/gefahrenmanagement-system-dls4000/), Abschnitt Übersicht): Empfang und Darstellung von Alarm- und Technikmeldungen für NSL, Alarmdienste und Sicherheitsleitzentralen; Protokoll VdS 2465 von verschiedenen Empfangseinrichtungen; weitere Protokolle SIA, ContactID, Telim sowie SMS und E-Mail; VdS-Anerkennung I 115101; Modul Maßnahmenpläne als Produktinfo. Keine Versionsnummer auf der Seite.
+- AM/Win ([insocam.de/produkte](https://www.insocam.de/produkte)): Alarmstapel für zu bearbeitende Alarmfälle; prozessorientierte Maßnahmenpläne; Alarmgenerierung durch zeitliche Überwachung von Scharf-/Unscharf-Status und Routineruf-Intervallen; Anbindung von Schutzobjekt-Kunden, Interventionskräften und Anlagenerrichtern; Videosysteme, Aufzugnotruf und cloudbasierte Empfänger. Keine Versionsnummer auf der Seite.
+- AM/Win Zertifizierung ([insocam.de/news](https://www.insocam.de/news/am-win-nach-vds3534-zertifiziert), 2021-09): VdS 3534, Konformität für NSL und DIN EN 50518 AES; Historie über Vertragsobjekt- und Benutzerdatenänderungen als Konfigurationsvoraussetzung; Zeitsynchronität der Rechnerkomponenten als Systemvoraussetzung.
+
+Daraus folgen für AMCore als nächste eigene Funktionen: Maßnahmenpläne mit versionierten Schritten (Roadmap 3), Alarmstapel statt reiner Liste, zeitliche Überwachung von Scharf-/Unscharf-Status und Routinerufen, Historie über Objekt- und Benutzerdatenänderungen und ein Adaptervertrag für Empfangseinrichtungen. Das sind Anforderungen aus den Quellen, keine Implementierungsaussage und keine Zertifizierung von AMCore.
+
+| Zu untersuchende Originalfunktion | Beschreibung des Arbeitsablaufs | Technische Anforderung | AMCore-Implementierung | Angestrebte Verbesserung (Vergleich offen) | Stand AMCore | Prüfung AMCore |
+|---|---|---|---|---|---|---|
+| Kunden, Standorte, Gebäude | Stammdaten nach Standort auffinden | Typisierte Elternbeziehung | Baum und Neuanlage | zulässige Unterebene wird angezeigt | umgesetzt | Hierarchietest |
+| Anlage, Zentrale, Gruppen, Einzelmelder | Meldequelle identifizieren | stabile IDs, Fremdschlüssel | vier weitere Knotentypen und Umbenennung | Quelle bleibt historisch lesbar | umgesetzt | Hierarchie- und Wiederanlauftests |
+| Bereiche, Sicherungsbereiche | Melder über Strukturgrenzen gruppieren | n:m-Zuordnung, Rechte | separate Bereichszuordnung | Mehrfachzuordnung ohne Baumduplikate | offen | ausstehend |
+| Konfiguration, Import und Export | Struktur zwischen Arbeitsplätzen übertragen | Versionsformat, Konfliktprüfung | validierter, rein additiver Import in einer Transaktion; eigenes JSON-Format, kein Herstellerformat | Vorschau vor Übernahme, gesamte Datei wird bei Fehlern abgelehnt | Hierarchie umgesetzt; Bereiche, Melderdaten und Löschen offen | Tests geschrieben (Roundtrip, Wiederholung, Historie, Rollback, neun Ablehnungsfälle); CI-Lauf und Windows-Sichtprüfung offen |
+| Alarmeingang | Brand, Einbruch, Überfall, Technik, Störung und Sabotage unterscheiden | kanonischer Ereignistyp, Quellzeit | sechs Meldungsarten mit vier Prioritäten | Quittierliste nach Dringlichkeit | Simulator umgesetzt | sechs Testfälle plus Sortierung |
+| Alarmbearbeitung | Meldung erkennen und quittieren | Bedieneridentität, Transaktion | Erstquittierung mit Zeit und Benutzer | erneute Quittierung bleibt wirkungslos | umgesetzt | Parallel- und Wiederanlauftests |
+| Journal und Historie | Ereignisfolge nach Objektumbau nachvollziehen | persistente IDs, Pfadkopie bei Eingang | getrennte Listen mit Folgeseiten | frühere Bezeichnung bleibt nachvollziehbar | umgesetzt | Pfad-, Cursor- und Rollbacktests |
+| Maßnahmenpläne und Eskalation | Bearbeitungsschritte und Fristen nachhalten | Planversion, persistenter Timer | Versionierte Pläne je Meldungsart, Schritte mit Frist und Erledigung, Abschluss erst ohne offene Schritte | Wiederanlauf erhält offene Fristen | umgesetzt (ungeprüft); Eskalation und automatische Zuweisung offen | Tests geschrieben; CI-Lauf und Windows-Sichtprüfung offen |
+| Akustik | Meldungen nach Priorität hörbar machen | Audioausgabe und lokales Profil | quittierbare Signalisierung | prüfbare Geräteauswahl | offen | ausstehend |
+| Zustandsabfragen, Schalten, Wartung | Befehl an berechtigte Quelle richten | Rechte, Zustandsmodell, Rückmeldung | zuerst lokaler Befehlssimulator | explizite Trennung von Anfrage und Bestätigung | offen | keine realen Befehle |
+| Lagepläne und Editor | Melder auf Gebäude und Geschoss verorten | Bild-/SVG-Import, Koordinaten, sichere Parser | Planmodell mit Symbolbibliothek, Drag & Drop | Editor mit prüfbaren Zuordnungen | offen | ausstehend |
+| Alarmfokus und Navigation im Plan | Quelle im Grundriss finden | Symbolzustand, Zoom, Pan | Kopplung Meldung–Melder–Plan | Fokus ohne Verlust der Alarmauswahl | offen | ausstehend |
+| Arbeitsplatz und Layouts | Parallelansichten für Bediener | DPI-fähige Layouts, Fokus und Tastatur | Dreispaltiges Operatormodul mit Alarmstapel und Bearbeitung, Akzentfarben, Anmeldung, acht Register | kompakter Wechsel zwischen Quelle und Meldung | umgesetzt (ungeprüft); Docking, Mehrmonitorprofile und Vollbild offen | Cross-Build; Windows-Sichtprüfung offen |
+| Verbindungsüberwachung | TCP-/Seriell-Ausfall erkennen | Heartbeat, Zeitlimits, Backoff | Zustandsautomat je Adapter | Verbindung und Anlagenzustand separat anzeigen | offen | keine Schnittstellendaten |
+| Pufferung und Wiederholung | Nach Unterbrechung konsistent weiterarbeiten | Queue, Zustell-ID, Ack nach Commit | Kern prüft doppelte IDs; Transportqueue geplant | wiederholte Zustellung erzeugt keinen zweiten Alarm | Kern umgesetzt | Parallelzustellung und Fehler-Injektion |
+| Benutzer und Administration | Konten, Rollen und Betriebswartung | Autorisierung am Anwendungseinstieg | Lokale Konten mit PBKDF2, Rollen Administrator/Operator/Betrachter, Einstellungen, Verwaltungsjournal, Online-Sicherung | privilegierte Vorgänge gezielt prüfen | umgesetzt (ungeprüft); zentrale Authentifizierung und Restore offen | Tests geschrieben; CI-Lauf und Windows-Sichtprüfung offen |
+| Audit, Backup und Wiederherstellung | Bearbeitung und Datenstand sichern | konsistenter Snapshot und Manipulationserkennung | transaktionales Journal, Backupverfahren geplant | Wiederherstellungsprobe je Schema | Journal umgesetzt; Sicherung offen | Rollback getestet; Restore offen |
+| Diagnose, Reporting, Update | Fehler untersuchen und Version ausliefern | Protokolle, Datenexport, Paketprüfung | Serilog-Dateien und versionierte Buildpipeline | getrennte Betriebslogs und Fachhistorie | teilweise; Updateclient implementiert, ungeprüft auf Windows; Fachberichte offen | Cross-Publish erfolgt; Updatelogik mit simuliertem Server getestet (CI-Lauf offen) |
 
 | Dokument | Dokumentkennung | Fundstelle |
 |---|---|---|
@@ -37,3 +70,7 @@ Die folgenden Belege sind die vom Auftraggeber bereitgestellten Hersteller-PDFs.
 ## Bewertungsregeln
 
 „Umgesetzt“ gilt nur für konkret implementierte AMCore-Funktionen mit bestandenem Test. „Teilweise“ bedeutet, dass ein lokaler Kern existiert, aber der Herstellerablauf nicht vollständig abgedeckt ist. Keine Zeile belegt Funktionsgleichheit, Zertifizierung oder Austauschbarkeit mit DLS4000/MCC4000. Herstellerprotokolle und -funktionen dürfen erst nach Prüfung gegen Produkt, tatsächlich installierte Version, Dokumentfundstelle und zugelassene Nutzung als verifiziert bezeichnet werden. Keine echten Anlagendaten, Kundengrundrisse oder Zugangsdaten in Tests oder Repository aufnehmen.
+
+Für jeden Referenzbeleg Produkt, Version, Dokumenttitel, Fundstelle und zulässige Nutzung erfassen. Den realen Ablauf mit Eingangszustand, Bedienhandlungen, Rückmeldungen, Fehlerfällen und Nachwirkung protokollieren. Erst danach den Status der betroffenen Zeile für das jeweilige Original ändern. Protokollbeschreibungen benötigen eigenständige Integrationsnachweise. Im ersten Abgleich haben Meldequellenkonfiguration, Priorisierung, Quittierung und historische Quellauflösung Vorrang.
+
+Die Operatorprüfung auf codex umfasst den Wiederanlauf mit übernommenem Alarm, Pflichtschritte, Abschluss, Kennworteinrichtung und geschützte Strukturänderungen. Fensterberechtigungen werden am Datenzugriff erneut geprüft.
